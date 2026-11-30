@@ -24,9 +24,11 @@ const CHAT_PRESENCE_TTL_MS = 15_000;
 const CHAT_DELETION_RETENTION_MS = 10 * 60 * 1000;
 /** Sentinel message id in chat_deletions marking a burned room. */
 const ROOM_BURN_MARKER = "__room__";
-const STREAM_POLL_MS = 500;
-/** How often a stream re-checks the room's claim (every N polls, ~2 s). */
-const STREAM_ROOM_CHECK_EVERY = 4;
+const STREAM_POLL_MS = 2000;
+/** How often a stream re-checks the room's claim (every N polls, ~4 s). */
+const STREAM_ROOM_CHECK_EVERY = 2;
+/** A stream ends itself after this long and the client reopens it, so one request's CPU stays bounded. */
+const STREAM_MAX_MS = 90_000;
 
 type ChatMessageRow = {
   id: string;
@@ -461,6 +463,10 @@ chatRoutes.get("/api/chat/:roomId/stream", async (c) => {
 
         while (!closed) {
           const now = Date.now();
+          if (now - streamStart >= STREAM_MAX_MS) {
+            push({ since }, "reconnect");
+            break;
+          }
           if (iteration > 0 && iteration % STREAM_ROOM_CHECK_EVERY === 0) {
             const current = await getRoom(db, roomId);
             let revoked = false;

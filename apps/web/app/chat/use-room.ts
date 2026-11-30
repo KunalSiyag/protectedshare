@@ -418,6 +418,13 @@ export function useRoom(options: UseRoomOptions) {
         eventSource = null;
         markBurned();
       });
+      // The server caps each stream's lifetime; reopen right away from the saved cursor.
+      eventSource.addEventListener("reconnect", () => {
+        eventSource?.close();
+        eventSource = null;
+        window.clearTimeout(reopenTimer);
+        if (alive()) openStream();
+      });
       eventSource.addEventListener("error", () => {
         eventSource?.close();
         eventSource = null;
