@@ -161,31 +161,32 @@ export async function encryptPushPayload(
   return concat(header, ciphertext);
 }
 
-const signingKeys = new Map<string, Promise<CryptoKey>>();
+const signingKeys = new Map<string, CryptoKey>();
 
-/** Imports the VAPID private key once per isolate (JWK built from the public point + `d`). */
-function vapidSigningKey(vapid: VapidConfig): Promise<CryptoKey> {
+/**
+ * Imports the VAPID private key once per isolate (JWK built from the public point + `d`). Caches
+ * the key, not the import promise: Workers won't let one request await a promise another created.
+ */
+async function vapidSigningKey(vapid: VapidConfig): Promise<CryptoKey> {
   const cacheKey = `${vapid.publicKey}:${vapid.privateKey}`;
-  let key = signingKeys.get(cacheKey);
-  if (!key) {
-    const point = decodePublicKey(vapid.publicKey);
-    key = crypto.subtle.importKey(
-      "jwk",
-      {
-        kty: "EC",
-        crv: "P-256",
-        x: bytesToBase64Url(point.slice(1, 33)),
-        y: bytesToBase64Url(point.slice(33, 65)),
-        d: vapid.privateKey,
-        ext: false,
-      },
-      { name: "ECDSA", namedCurve: "P-256" },
-      false,
-      ["sign"],
-    );
-    key.catch(() => signingKeys.delete(cacheKey));
-    signingKeys.set(cacheKey, key);
-  }
+  const cached = signingKeys.get(cacheKey);
+  if (cached) return cached;
+  const point = decodePublicKey(vapid.publicKey);
+  const key = await crypto.subtle.importKey(
+    "jwk",
+    {
+      kty: "EC",
+      crv: "P-256",
+      x: bytesToBase64Url(point.slice(1, 33)),
+      y: bytesToBase64Url(point.slice(33, 65)),
+      d: vapid.privateKey,
+      ext: false,
+    },
+    { name: "ECDSA", namedCurve: "P-256" },
+    false,
+    ["sign"],
+  );
+  signingKeys.set(cacheKey, key);
   return key;
 }
 

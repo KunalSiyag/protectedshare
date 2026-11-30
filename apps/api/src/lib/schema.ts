@@ -241,7 +241,7 @@ function isIgnorableAlterError(error: unknown): boolean {
   return /duplicate column/i.test(message) || /no such table/i.test(message);
 }
 
-let ensured: Promise<void> | null = null;
+let ensured = false;
 
 async function runEnsure(db: D1Database): Promise<void> {
   await db.batch(CREATE_STATEMENTS.map((sql) => db.prepare(sql)));
@@ -268,13 +268,18 @@ async function runEnsure(db: D1Database): Promise<void> {
   }
 }
 
-/** Ensures all v2 tables/columns exist. Memoized per isolate; retried after a failure. */
-export function ensureSchema(db: D1Database): Promise<void> {
-  if (!ensured) {
-    ensured = runEnsure(db).catch((error) => {
-      ensured = null;
-      console.error("Schema ensure failed:", error);
-    });
+/**
+ * Ensures all v2 tables/columns exist. Memoized per isolate as a flag, not a shared promise:
+ * Workers won't let one request await a promise another request created (it never settles), so
+ * requests that arrive before the first run finishes run their own (idempotent) pass instead.
+ * Retried after a failure.
+ */
+export async function ensureSchema(db: D1Database): Promise<void> {
+  if (ensured) return;
+  try {
+    await runEnsure(db);
+    ensured = true;
+  } catch (error) {
+    console.error("Schema ensure failed:", error);
   }
-  return ensured;
 }
