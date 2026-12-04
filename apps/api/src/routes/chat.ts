@@ -19,7 +19,10 @@ import { authFailed, authKey, limit, lockedOut, lockedUntilColumn } from "../lib
 import { timingSafeEqual, verifyToken } from "../lib/tokens";
 import { recordUsage } from "../lib/usage";
 
-const CHAT_PRESENCE_TTL_MS = 15_000;
+/** Clients beat every 15 s; three missed beats and they count as gone. */
+const CHAT_PRESENCE_TTL_MS = 45_000;
+/** A typing flag is only trusted while its row is this fresh, so a closed tab stops "typing" quickly. */
+const CHAT_TYPING_TTL_MS = 20_000;
 /** Deletion/burn events are kept this long so reconnecting streams can replay them. */
 const CHAT_DELETION_RETENTION_MS = 10 * 60 * 1000;
 /** Sentinel message id in chat_deletions marking a burned room. */
@@ -162,28 +165,25 @@ async function fetchChatMessages(
   return results.map(toMessage);
 }
 
+/** Live and typing counts in one read. Stale rows are ignored here and deleted by the cron. */
+async function countChatPresence(db: D1Database, roomId: string, now: number): Promise<GetChatPresenceResponse> {
+  const row = await db.prepare(
+    `SELECT COUNT(*) AS online,
+            COALESCE(SUM(CASE WHEN is_typing = 1 AND last_seen >= ?3 THEN 1 ELSE 0 END), 0) AS typing
+     FROM chat_room_presence WHERE room_id = ?1 AND last_seen >= ?2`
+  )
+    .bind(roomId, now - CHAT_PRESENCE_TTL_MS, now - CHAT_TYPING_TTL_MS)
+    .first<{ online: number; typing: number }>();
+  return { onlineCount: row?.online ?? 0, typingCount: row?.typing ?? 0, generatedAt: now };
+}
+
 async function fetchChatPresence(db: D1Database, roomId: string, now: number): Promise<GetChatPresenceResponse> {
-  await db.prepare("DELETE FROM chat_room_presence WHERE room_id = ? AND last_seen < ?")
-    .bind(roomId, now - CHAT_PRESENCE_TTL_MS)
-    .run();
-
-  const onlineRow = await db.prepare("SELECT COUNT(*) AS count FROM chat_room_presence WHERE room_id = ?")
-    .bind(roomId)
-    .first<{ count: number }>();
-  const onlineCount = onlineRow?.count ?? 0;
-
+  const presence = await countChatPresence(db, roomId, now);
   // Zero-retention: purge all messages the moment a room goes empty.
-  if (onlineCount === 0) {
+  if (presence.onlineCount === 0) {
     await db.prepare("DELETE FROM chat_messages WHERE room_id = ?").bind(roomId).run();
   }
-
-  const typingRow = onlineCount > 0
-    ? await db.prepare("SELECT COUNT(*) AS count FROM chat_room_presence WHERE room_id = ? AND is_typing = 1")
-        .bind(roomId)
-        .first<{ count: number }>()
-    : null;
-
-  return { onlineCount, typingCount: typingRow?.count ?? 0, generatedAt: now };
+  return presence;
 }
 
 async function updateChatPresence(
@@ -457,6 +457,8 @@ chatRoutes.get("/api/chat/:roomId/stream", async (c) => {
       let deletionCursor = initialSince > 0 ? Math.max(initialSince, streamStart - CHAT_DELETION_RETENTION_MS) : streamStart;
       let deletionsSeen = new Set<string>();
       let iteration = 0;
+      // Presence rides the stream (reads only), so clients can heartbeat slowly and still see typing at once.
+      let lastPresence = "";
 
       try {
         push({ connected: true, roomId }, "ready");
@@ -529,6 +531,14 @@ chatRoutes.get("/api/chat/:roomId/stream", async (c) => {
             for (const row of fresh) {
               if (row.deleted_at === deletionCursor) deletionsSeen.add(`${row.message_id}:${row.deleted_at}`);
             }
+          }
+
+          const presence = await countChatPresence(db, roomId, now);
+          const presenceKey = `${presence.onlineCount}:${presence.typingCount}`;
+          if (presenceKey !== lastPresence) {
+            lastPresence = presenceKey;
+            push(presence, "presence");
+            sent = true;
           }
 
           if (!sent) controller.enqueue(encoder.encode(`: keep-alive\n\n`));

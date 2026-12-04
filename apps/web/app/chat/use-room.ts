@@ -56,7 +56,7 @@ export type ChatMessage = {
 export type ReactionSummary = { key: ReactionKey; count: number; names: string[]; mine: boolean };
 
 export type RoomPhase = "deriving" | "claiming" | "ready" | "burned" | "error";
-export type Connection = "connecting" | "live" | "polling" | "offline";
+export type Connection = "connecting" | "live" | "polling" | "offline" | "paused";
 
 type Store = {
   msgs: Record<string, ChatMessage>;
@@ -78,9 +78,19 @@ export type UseRoomOptions = RoomSecret & {
   onIncoming?: (notice: IncomingNotice) => void;
 };
 
-const POLL_MS = 1500;
-const HEARTBEAT_MS = 3000;
-const SETTINGS_MS = 15000;
+// Every request here is billed against the API's daily Worker and D1 allowance, and an
+// open tab makes them all day. Keep the steady-state cost of an idle tab small.
+const POLL_MS = 3000;
+const POLL_HIDDEN_MS = 15_000;
+/** The server counts a client gone after 45 s without a beat. */
+const HEARTBEAT_MS = 15_000;
+const HEARTBEAT_MAX_BACKOFF_MS = 120_000;
+/** Only used while the live stream is down: the stream reports burns, and TTL changes arrive as messages. */
+const SETTINGS_MS = 60_000;
+/** A tab that's been hidden this long, or visible but untouched this long, pauses until someone comes back. */
+const HIDDEN_PAUSE_MS = 30 * 60_000;
+const IDLE_PAUSE_MS = 60 * 60_000;
+const IDLE_CHECK_MS = 30_000;
 
 function jsonHeaders(token: string | null): HeadersInit {
   const headers: Record<string, string> = { "Content-Type": "application/json" };
@@ -320,10 +330,19 @@ export function useRoom(options: UseRoomOptions) {
     let readyTimer: number | undefined;
     let heartbeatTimer: number | undefined;
     let settingsTimer: number | undefined;
+    let idleTimer: number | undefined;
     let backoff = 1000;
     let polling = false;
+    let streamLive = false;
+    let heartbeatFailures = 0;
+    /** Set once the room is claimed; only then can the tab pause and resume. */
+    let connected = false;
+    let paused = false;
+    let lastActivity = Date.now();
+    let hiddenSince: number | null = document.hidden ? Date.now() : null;
 
-    const alive = () => !cancelled && activeRef.current;
+    /** Whether this tab should keep talking to the server. */
+    const alive = () => !cancelled && activeRef.current && !paused;
 
     const handleAuthFailure = async () => {
       // A burned room loses its claim; anything else is a key mismatch.
@@ -359,7 +378,7 @@ export function useRoom(options: UseRoomOptions) {
       } catch {
         if (alive()) setConnection("offline");
       } finally {
-        if (alive() && polling) pollTimer = window.setTimeout(poll, POLL_MS);
+        if (alive() && polling) pollTimer = window.setTimeout(poll, document.hidden ? POLL_HIDDEN_MS : POLL_MS);
       }
     };
 
@@ -394,8 +413,17 @@ export function useRoom(options: UseRoomOptions) {
         window.clearTimeout(readyTimer);
         if (!alive()) return;
         backoff = 1000;
+        streamLive = true;
         stopPolling();
         setConnection("live");
+      });
+      eventSource.addEventListener("presence", (event) => {
+        try {
+          const data = JSON.parse((event as MessageEvent<string>).data) as GetChatPresenceResponse;
+          if (alive()) setPresence(data);
+        } catch {
+          // ignore malformed frames
+        }
       });
       eventSource.addEventListener("messages", (event) => {
         try {
@@ -422,12 +450,14 @@ export function useRoom(options: UseRoomOptions) {
       eventSource.addEventListener("reconnect", () => {
         eventSource?.close();
         eventSource = null;
+        streamLive = false;
         window.clearTimeout(reopenTimer);
         if (alive()) openStream();
       });
       eventSource.addEventListener("error", () => {
         eventSource?.close();
         eventSource = null;
+        streamLive = false;
         if (!alive()) return;
         setConnection((current) => (current === "live" ? "polling" : current));
         startPolling();
@@ -437,23 +467,37 @@ export function useRoom(options: UseRoomOptions) {
       });
     };
 
+    const scheduleHeartbeat = (delay: number) => {
+      window.clearTimeout(heartbeatTimer);
+      if (alive()) heartbeatTimer = window.setTimeout(heartbeat, delay);
+    };
+
+    // One beat at a time; failures back off so a struggling API isn't hammered every few seconds.
     const heartbeat = async () => {
       if (!alive()) return;
+      let failed = false;
       try {
         const response = await fetch(apiUrl(`/api/chat/${roomId}/presence`), {
           method: "POST",
           headers: jsonHeaders(keysRef.current?.authToken ?? null),
           body: JSON.stringify({ clientId: presenceId, isTyping: typingRef.current, state: "active" }),
         });
-        if (response.ok && alive()) setPresence((await response.json()) as GetChatPresenceResponse);
-        else if (response.status === 401) await handleAuthFailure();
+        if (response.ok) {
+          if (alive()) setPresence((await response.json()) as GetChatPresenceResponse);
+        } else if (response.status === 401) {
+          await handleAuthFailure();
+        } else {
+          failed = true;
+        }
       } catch {
-        // offline; next beat retries
+        failed = true;
       }
+      heartbeatFailures = failed ? heartbeatFailures + 1 : 0;
+      scheduleHeartbeat(Math.min(HEARTBEAT_MS * 2 ** heartbeatFailures, HEARTBEAT_MAX_BACKOFF_MS));
     };
 
     const syncSettings = async () => {
-      if (!alive()) return;
+      if (!alive() || streamLive) return;
       try {
         const response = await fetch(apiUrl(`/api/chat/${roomId}/settings`), {
           headers: jsonHeaders(keysRef.current?.authToken ?? null),
@@ -474,6 +518,68 @@ export function useRoom(options: UseRoomOptions) {
         // ignore
       }
     };
+
+    const connect = () => {
+      backoff = 1000;
+      heartbeatFailures = 0;
+      openStream();
+      void heartbeat();
+      window.clearInterval(settingsTimer);
+      settingsTimer = window.setInterval(syncSettings, SETTINGS_MS);
+    };
+
+    const disconnect = () => {
+      eventSource?.close();
+      eventSource = null;
+      streamLive = false;
+      stopPolling();
+      window.clearTimeout(reopenTimer);
+      window.clearTimeout(readyTimer);
+      window.clearTimeout(heartbeatTimer);
+      window.clearInterval(settingsTimer);
+    };
+
+    /** Nobody's looking: stop every request and leave the room's presence until someone comes back. */
+    const pause = () => {
+      if (paused || !connected || cancelled || !activeRef.current) return;
+      leaveBeacon();
+      paused = true;
+      disconnect();
+      setConnection("paused");
+    };
+
+    const resume = () => {
+      if (!paused || cancelled || !activeRef.current) return;
+      paused = false;
+      setConnection("connecting");
+      connect();
+    };
+
+    const onActivity = () => {
+      lastActivity = Date.now();
+      resume();
+    };
+
+    const onVisibility = () => {
+      if (document.hidden) {
+        hiddenSince = Date.now();
+        return;
+      }
+      hiddenSince = null;
+      onActivity();
+    };
+
+    const checkIdle = () => {
+      const current = Date.now();
+      if (hiddenSince !== null ? current - hiddenSince >= HIDDEN_PAUSE_MS : current - lastActivity >= IDLE_PAUSE_MS) {
+        pause();
+      }
+    };
+
+    const activityEvents = ["pointerdown", "keydown", "wheel", "touchstart"] as const;
+    for (const name of activityEvents) window.addEventListener(name, onActivity, { passive: true });
+    document.addEventListener("visibilitychange", onVisibility);
+    idleTimer = window.setInterval(checkIdle, IDLE_CHECK_MS);
 
     const start = async () => {
       setPhase("deriving");
@@ -508,10 +614,9 @@ export function useRoom(options: UseRoomOptions) {
         const claim = (await response.json()) as ChatClaimResponse;
         setTtlSeconds(claim.ttlSeconds ?? null);
         setPhase("ready");
-        openStream();
-        void heartbeat();
-        heartbeatTimer = window.setInterval(heartbeat, HEARTBEAT_MS);
-        settingsTimer = window.setInterval(syncSettings, SETTINGS_MS);
+        connected = true;
+        lastActivity = Date.now();
+        connect();
       } catch (caught) {
         if (cancelled) return;
         setError(caught instanceof Error ? caught.message : "Couldn't open the room.");
@@ -534,12 +639,10 @@ export function useRoom(options: UseRoomOptions) {
     return () => {
       cancelled = true;
       window.removeEventListener("pagehide", leaveBeacon);
-      eventSource?.close();
-      stopPolling();
-      window.clearTimeout(reopenTimer);
-      window.clearTimeout(readyTimer);
-      window.clearInterval(heartbeatTimer);
-      window.clearInterval(settingsTimer);
+      for (const name of activityEvents) window.removeEventListener(name, onActivity);
+      document.removeEventListener("visibilitychange", onVisibility);
+      window.clearInterval(idleTimer);
+      disconnect();
       seenRef.current = new Set();
       serverToMidRef.current = new Map();
       cursorRef.current = 0;
