@@ -46,10 +46,15 @@ function ConnectionDot({ connection }: { connection: Connection }) {
     live: { label: "Live", dot: "bg-ok", text: "text-ink-3" },
     polling: { label: "Reconnecting", dot: "bg-warn animate-pulse", text: "text-warn" },
     offline: { label: "Offline", dot: "bg-danger", text: "text-danger" },
+    paused: { label: "Paused", dot: "bg-ink-3", text: "text-ink-3" },
+  };
+  const titles: Partial<Record<Connection, string>> = {
+    polling: "Live stream dropped. Checking for new messages every few seconds.",
+    paused: "Paused while you were away. It reconnects as soon as you come back.",
   };
   const state = map[connection];
   return (
-    <span className={cn("inline-flex items-center gap-1.5", state.text)} title={connection === "polling" ? "Live stream dropped. Checking for messages every 1.5 s." : undefined}>
+    <span className={cn("inline-flex items-center gap-1.5", state.text)} title={titles[connection]}>
       <span aria-hidden="true" className={cn("size-1.5 rounded-full", state.dot)} />
       {state.label}
     </span>

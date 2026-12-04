@@ -5,7 +5,8 @@ import { CHUNK_SIZE_SQL, R2_OPS_RETENTION_DAYS } from "./drop-budget";
 import { ensureSchema } from "./schema";
 import { USAGE_RETENTION_DAYS, utcDay } from "./usage";
 
-const CHAT_PRESENCE_TTL_MS = 15_000;
+/** Must match routes/chat.ts. */
+const CHAT_PRESENCE_TTL_MS = 45_000;
 const CHAT_DELETION_RETENTION_MS = 10 * 60 * 1000;
 const CHAT_ROOM_IDLE_RETENTION_MS = 7 * 24 * 60 * 60 * 1000;
 /** Receipts outlive their share by 30 days so "My links" can still show the outcome. */
