@@ -8,7 +8,7 @@ import {
   type CreateReportResponse,
   type ShareKind,
 } from "@protectedshare/contracts";
-import { type AppEnv, type Bindings, createId, isValidId, jsonError, notifyEmail, nowEpochSeconds, readJsonBody } from "../lib/env";
+import { type AppEnv, type Bindings, createId, isValidId, jsonError, notifyEmail, nowEpochSeconds, readJsonBody, sendOperatorEmail } from "../lib/env";
 import { deleteDropObjects } from "../lib/drop-storage";
 import { escapeHtml, singleLine } from "../lib/inquiries";
 import { createFloodGuard, limit, withinLimit } from "../lib/limits";
@@ -47,19 +47,11 @@ async function emailReport(env: Bindings, report: CreateReportRequest & { report
     <hr />
     <p style="font-size: 11px; color: #71717a;">Stored in D1 (abuse_reports) with ID: <strong>${escapeHtml(reportId)}</strong></p>
   `;
-  try {
-    await fetch("https://api.resend.com/emails", {
-      method: "POST",
-      headers: { "Content-Type": "application/json", Authorization: `Bearer ${env.RESEND_API_KEY}` },
-      body: JSON.stringify({
-        ...notifyEmail(env, "reports", "ProtectedShare Reports"),
-        subject: singleLine(`Abuse report (${reason}): ${kind} ${id}`),
-        html,
-      }),
-    });
-  } catch (error) {
-    console.error("Failed to email an abuse report:", error);
-  }
+  await sendOperatorEmail(
+    env,
+    { ...notifyEmail(env, "reports", "ProtectedShare Reports"), subject: singleLine(`Abuse report (${reason}): ${kind} ${id}`), html },
+    `abuse report ${reportId}`,
+  );
 }
 
 /**

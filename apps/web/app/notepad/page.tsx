@@ -136,7 +136,7 @@ export default function NotepadPage() {
             },
             {
               label: "Cloud sync",
-              value: "Our server keeps the encrypted notepad, an encrypted check value, a SHA-256 hash of your username, a password proof and the time of the last save.",
+              value: "Our server keeps the encrypted notepad, an encrypted check value, a SHA-256 hash of your username, a hash of a password proof and the time of the last save.",
             },
             { label: "Never sent", value: "Your notes, your password and your username in readable form." },
             {

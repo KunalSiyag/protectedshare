@@ -92,7 +92,7 @@ export default function PrivacyPage() {
         lead="Your browser encrypts what you share. Our server keeps ciphertext and the few facts it needs to enforce limits. This page lists every one of them."
         meta={
           <>
-            <span>Last updated October 15, 2026</span>
+            <span>Last updated December 17, 2026</span>
             <MetaDot />
             <span>Applies to protectedshare.me</span>
           </>
@@ -199,7 +199,7 @@ export default function PrivacyPage() {
                 keeps={[
                   "Your encrypted vault and an encrypted verifier",
                   "SHA-256 of your username",
-                  "A password proof (PBKDF2 then SHA-256) and the last-saved time",
+                  "A SHA-256 hash of a password proof (PBKDF2 then SHA-256) and the last-saved time. An older notepad keeps the proof itself until it's next opened",
                   "While it's open: a random per-tab id and when it last checked in, to show how many other tabs or devices have it open",
                 ]}
                 never={["Your notes", "Your password", "Your username in readable form"]}

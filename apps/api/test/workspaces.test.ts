@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { LEGACY_PROOF_CUTOFF, MAX_WORKSPACE_BODY_BYTES, MAX_WORKSPACE_SMALL_BODY_BYTES, MAX_WORKSPACE_VAULT_CHARS } from "../src/lib/workspaces";
-import { type Api, jsonInit, randomBase64Url, startApi, waitForLog } from "./helpers";
+import { type Api, type CallInit, jsonInit, randomBase64Url, startApi, waitForLog } from "./helpers";
 
 /** What the web client sends: base64url SHA-256 values (43 characters, mixed case) and AES-GCM payloads. */
 function newNotepad(vaultChars = 64) {
@@ -24,16 +24,27 @@ function vault(chars: number) {
 
 /** 2026-06-20: a notepad from before the PBKDF2 proof. */
 const BEFORE_CUTOFF = 1_781_913_600;
+/** A proof as the API stores it: "h1:" + base64url(SHA-256(proof)). */
+const HASHED_PROOF = /^h1:[A-Za-z0-9_-]{43}$/;
 
-async function setDates(api: Api, username: string, createdAt: number, updatedAt: number): Promise<void> {
+/** Sets a notepad row the way older versions left it: a raw proof (legacy or PBKDF2) and older dates. */
+async function setRow(api: Api, username: string, fields: { proof?: string; createdAt?: number; updatedAt?: number }): Promise<void> {
   const db = await api.db();
-  await db.prepare("UPDATE workspaces SET created_at = ?, updated_at = ? WHERE username = ?").bind(createdAt, updatedAt, username.toLowerCase()).run();
+  const key = username.toLowerCase();
+  if (fields.proof !== undefined) await db.prepare("UPDATE workspaces SET password_proof = ? WHERE username = ?").bind(fields.proof, key).run();
+  if (fields.createdAt !== undefined) await db.prepare("UPDATE workspaces SET created_at = ? WHERE username = ?").bind(fields.createdAt, key).run();
+  if (fields.updatedAt !== undefined) await db.prepare("UPDATE workspaces SET updated_at = ? WHERE username = ?").bind(fields.updatedAt, key).run();
 }
 
-async function storedProof(api: Api, username: string): Promise<string | undefined> {
+async function proofColumn(api: Api, username: string): Promise<string | undefined> {
   const db = await api.db();
   const row = await db.prepare("SELECT password_proof FROM workspaces WHERE username = ?").bind(username.toLowerCase()).first<{ password_proof: string }>();
   return row?.password_proof;
+}
+
+/** A request carrying the proof the way the web client sends it on GET and DELETE. */
+function withProof(proof: string, init: CallInit = {}): CallInit {
+  return { ...init, headers: { ...init.headers, "X-Workspace-Token": proof } };
 }
 
 async function rowCount(api: Api): Promise<number> {
@@ -182,51 +193,121 @@ describe("notepad sync (/api/workspaces)", () => {
     }
   });
 
-  it("flags an old notepad on a failed open, and swaps its legacy proof for the PBKDF2 one", async () => {
+  it("takes the proof from the X-Workspace-Token header and stores only its hash", async () => {
+    const { username, passwordProof, body } = newNotepad();
+    expect((await api.call("/api/workspaces", jsonInit(body))).status).toBe(201);
+    const stored = await proofColumn(api, username);
+    expect(stored).toMatch(HASHED_PROOF);
+    expect(stored).not.toContain(passwordProof);
+
+    expect((await api.call(`/api/workspaces/${username}`, withProof(passwordProof))).status).toBe(200);
+    // Clients from before the header still send ?proof=.
+    expect((await api.call(`/api/workspaces/${username}?proof=${passwordProof}`)).status).toBe(200);
+    const missing = await api.call(`/api/workspaces/${username}`);
+    expect(missing.status).toBe(400);
+    expect(await missing.json()).toMatchObject({ code: "INVALID_PASSWORD_PROOF" });
+    // What the table holds doesn't open the notepad.
+    expect((await api.call(`/api/workspaces/${username}`, withProof(String(stored).slice("h1:".length)))).status).toBe(401);
+
+    expect((await api.call(`/api/workspaces/${username}`, withProof(passwordProof, { method: "DELETE" }))).status).toBe(200);
+    expect((await api.call(`/api/workspaces/${username}`, withProof(passwordProof))).status).toBe(404);
+  });
+
+  it("allows the X-Workspace-Token header in the CORS preflight", async () => {
+    const response = await api.call("/api/workspaces/abc", {
+      method: "OPTIONS",
+      headers: { Origin: "https://protectedshare.me", "Access-Control-Request-Method": "GET", "Access-Control-Request-Headers": "x-workspace-token" },
+    });
+    expect(response.status).toBe(204);
+    expect(response.headers.get("access-control-allow-headers")?.toLowerCase()).toContain("x-workspace-token");
+  });
+
+  it("rewrites a raw stored proof to its hash after a header, save or heartbeat check, never after ?proof=", async () => {
+    const opened = newNotepad();
+    expect((await api.call("/api/workspaces", jsonInit(opened.body))).status).toBe(201);
+    await setRow(api, opened.username, { proof: opened.passwordProof });
+    expect((await api.call(`/api/workspaces/${opened.username}?proof=${opened.passwordProof}`)).status).toBe(200);
+    expect(await proofColumn(api, opened.username)).toBe(opened.passwordProof);
+    expect((await api.call(`/api/workspaces/${opened.username}`, withProof(opened.passwordProof))).status).toBe(200);
+    expect(await proofColumn(api, opened.username)).toMatch(HASHED_PROOF);
+    expect((await api.call(`/api/workspaces/${opened.username}`, withProof(opened.passwordProof))).status).toBe(200);
+
+    const saved = newNotepad();
+    expect((await api.call("/api/workspaces", jsonInit(saved.body))).status).toBe(201);
+    await setRow(api, saved.username, { proof: saved.passwordProof });
+    const save = await api.call(`/api/workspaces/${saved.username}`, jsonInit({ passwordProof: saved.passwordProof, vault: vault(10) }, { method: "PUT" }));
+    expect(save.status).toBe(200);
+    expect(await proofColumn(api, saved.username)).toMatch(HASHED_PROOF);
+
+    const beating = newNotepad();
+    expect((await api.call("/api/workspaces", jsonInit(beating.body))).status).toBe(201);
+    await setRow(api, beating.username, { proof: beating.passwordProof });
+    const heartbeat = await api.call(`/api/workspaces/${beating.username}/heartbeat`, jsonInit({ passwordProof: beating.passwordProof, clientId: "c1" }));
+    expect(heartbeat.status).toBe(200);
+    expect(await proofColumn(api, beating.username)).toMatch(HASHED_PROOF);
+  });
+
+  it("flags an old notepad on a failed open, and swaps its legacy proof for the hash of the PBKDF2 one", async () => {
     const { username, passwordProof, body } = newNotepad();
     const legacyProof = randomBase64Url();
-    expect((await api.call("/api/workspaces", jsonInit({ ...body, passwordProof: legacyProof }))).status).toBe(201);
-    await setDates(api, username, BEFORE_CUTOFF, BEFORE_CUTOFF);
+    expect((await api.call("/api/workspaces", jsonInit(body))).status).toBe(201);
+    await setRow(api, username, { proof: legacyProof, createdAt: BEFORE_CUTOFF, updatedAt: BEFORE_CUTOFF });
 
-    const flagged = await api.call(`/api/workspaces/${username}?proof=${passwordProof}`);
+    const flagged = await api.call(`/api/workspaces/${username}`, withProof(passwordProof));
     expect(flagged.status).toBe(401);
     expect(await flagged.json()).toEqual({ error: "Invalid username or password.", code: "INVALID_CREDENTIALS", legacyProof: true });
 
     // A wrong legacy proof is refused and changes nothing.
     const wrong = await api.call(`/api/workspaces/${username}/migrate-proof`, jsonInit({ legacyProof: randomBase64Url(), newProof: passwordProof }));
     expect(wrong.status).toBe(401);
-    expect(await storedProof(api, username)).toBe(legacyProof);
+    expect(await proofColumn(api, username)).toBe(legacyProof);
 
     const upgraded = await api.call(`/api/workspaces/${username}/migrate-proof`, jsonInit({ legacyProof, newProof: passwordProof }));
     expect(upgraded.status).toBe(200);
-    expect(await storedProof(api, username)).toBe(passwordProof);
-    expect((await api.call(`/api/workspaces/${username}?proof=${passwordProof}`)).status).toBe(200);
-    expect((await api.call(`/api/workspaces/${username}?proof=${legacyProof}`)).status).toBe(401);
+    expect(await proofColumn(api, username)).toMatch(HASHED_PROOF);
+    expect((await api.call(`/api/workspaces/${username}`, withProof(passwordProof))).status).toBe(200);
+    expect((await api.call(`/api/workspaces/${username}`, withProof(legacyProof))).status).toBe(401);
+  });
+
+  it("stops flagging an old notepad once a header open shows it holds the PBKDF2 proof", async () => {
+    const { username, passwordProof, body } = newNotepad();
+    expect((await api.call("/api/workspaces", jsonInit(body))).status).toBe(201);
+    await setRow(api, username, { proof: passwordProof, createdAt: BEFORE_CUTOFF, updatedAt: BEFORE_CUTOFF });
+
+    const before = await api.call(`/api/workspaces/${username}`, withProof(randomBase64Url()));
+    expect(await before.json()).toMatchObject({ legacyProof: true });
+    expect((await api.call(`/api/workspaces/${username}`, withProof(passwordProof))).status).toBe(200);
+    const after = await api.call(`/api/workspaces/${username}`, withProof(randomBase64Url()));
+    expect(after.status).toBe(401);
+    expect(await after.json()).not.toHaveProperty("legacyProof");
+    const refused = await api.call(`/api/workspaces/${username}/migrate-proof`, jsonInit({ legacyProof: passwordProof, newProof: randomBase64Url() }));
+    expect(refused.status).toBe(409);
   });
 
   it("doesn't flag a notepad created or saved since the PBKDF2 proof, or let migrate-proof touch it", async () => {
     const { username, passwordProof, body } = newNotepad();
     expect((await api.call("/api/workspaces", jsonInit(body))).status).toBe(201);
+    const stored = await proofColumn(api, username);
 
-    const wrong = await api.call(`/api/workspaces/${username}?proof=${randomBase64Url()}`);
+    const wrong = await api.call(`/api/workspaces/${username}`, withProof(randomBase64Url()));
     expect(wrong.status).toBe(401);
     expect(await wrong.json()).toEqual({ error: "Invalid username or password.", code: "INVALID_CREDENTIALS" });
     const refused = await api.call(`/api/workspaces/${username}/migrate-proof`, jsonInit({ legacyProof: passwordProof, newProof: randomBase64Url() }));
     expect(refused.status).toBe(409);
     expect(await refused.json()).toMatchObject({ code: "NOT_LEGACY_WORKSPACE" });
-    expect(await storedProof(api, username)).toBe(passwordProof);
+    expect(await proofColumn(api, username)).toBe(stored);
 
-    // Created before the cutoff but saved after it: a save needs the PBKDF2 proof, so no flag either.
-    await setDates(api, username, BEFORE_CUTOFF, LEGACY_PROOF_CUTOFF);
-    const savedSince = await api.call(`/api/workspaces/${username}?proof=${randomBase64Url()}`);
+    // A raw proof from before the cutoff, but saved after it: a save needs the PBKDF2 proof, so no flag either.
+    await setRow(api, username, { proof: passwordProof, createdAt: BEFORE_CUTOFF, updatedAt: LEGACY_PROOF_CUTOFF });
+    const savedSince = await api.call(`/api/workspaces/${username}`, withProof(randomBase64Url()));
     expect(await savedSince.json()).not.toHaveProperty("legacyProof");
     expect((await api.call(`/api/workspaces/${username}/migrate-proof`, jsonInit({ legacyProof: passwordProof, newProof: randomBase64Url() }))).status).toBe(409);
   });
 
   it("validates and caps the migrate-proof body", async () => {
-    const { username, body } = newNotepad();
+    const { username, passwordProof, body } = newNotepad();
     expect((await api.call("/api/workspaces", jsonInit(body))).status).toBe(201);
-    await setDates(api, username, BEFORE_CUTOFF, BEFORE_CUTOFF);
+    await setRow(api, username, { proof: passwordProof, createdAt: BEFORE_CUTOFF, updatedAt: BEFORE_CUTOFF });
     const path = `/api/workspaces/${username}/migrate-proof`;
 
     for (const payload of [{ legacyProof: randomBase64Url() }, { legacyProof: "not base64url!", newProof: randomBase64Url() }, { legacyProof: randomBase64Url(), newProof: "x".repeat(600) }]) {
@@ -236,6 +317,6 @@ describe("notepad sync (/api/workspaces)", () => {
     }
     const oversized = await api.call(path, jsonInit({ legacyProof: randomBase64Url(), newProof: randomBase64Url(), padding: "x".repeat(MAX_WORKSPACE_SMALL_BODY_BYTES) }));
     expect(oversized.status).toBe(413);
-    expect(await storedProof(api, username)).toBe(body.passwordProof);
+    expect(await proofColumn(api, username)).toBe(passwordProof);
   });
 });

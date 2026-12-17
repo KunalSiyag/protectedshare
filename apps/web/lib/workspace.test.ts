@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { derivePasswordProof, encrypt } from "@protectedshare/crypto";
-import { openWorkspace } from "./workspace";
+import { deleteWorkspace, openWorkspace } from "./workspace";
 
 const PASSWORD = "correct horse battery staple";
 const WRONG_PASSWORD = "not the password";
@@ -14,7 +14,8 @@ const LEGACY_PROOF = {
 const INVALID = { error: "Invalid username or password.", code: "INVALID_CREDENTIALS" };
 const NOTES = [{ id: "n1", title: "Groceries", body: "Milk", createdAt: 1, updatedAt: 2 }];
 
-type Call = { url: string; method: string; body: string };
+/** `proof` is the X-Workspace-Token header, or null when the request has none. */
+type Call = { url: string; method: string; body: string; proof: string | null };
 
 function stubFetch(answer: (url: string, method: string) => Response): Call[] {
   const calls: Call[] = [];
@@ -23,7 +24,8 @@ function stubFetch(answer: (url: string, method: string) => Response): Call[] {
     vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = decodeURIComponent(String(input instanceof Request ? input.url : input));
       const method = init?.method ?? "GET";
-      calls.push({ url, method, body: typeof init?.body === "string" ? init.body : "" });
+      const proof = new Headers(init?.headers).get("X-Workspace-Token");
+      calls.push({ url, method, body: typeof init?.body === "string" ? init.body : "", proof });
       return answer(url, method);
     }),
   );
@@ -40,7 +42,12 @@ function expectNoLegacyProof(calls: Call[], legacyProof: string): void {
   for (const call of calls) {
     expect(call.url).not.toContain(legacyProof);
     expect(call.body).not.toContain(legacyProof);
+    expect(call.proof).not.toBe(legacyProof);
   }
+}
+
+function expectNoQuery(calls: Call[]): void {
+  for (const call of calls) expect(call.url).not.toContain("?");
 }
 
 afterEach(() => {
@@ -48,14 +55,15 @@ afterEach(() => {
 });
 
 describe("openWorkspace", () => {
-  it("sends one request for a wrong password, with the PBKDF2 proof only", async () => {
+  it("sends one request for a wrong password, with the PBKDF2 proof in the header only", async () => {
     const calls = stubFetch(() => Response.json(INVALID, { status: 401 }));
 
     await expect(openWorkspace("alice", WRONG_PASSWORD)).rejects.toThrow("Invalid username or password.");
 
     expect(calls).toHaveLength(1);
     expect(calls[0].method).toBe("GET");
-    expect(calls[0].url).toContain(`?proof=${await derivePasswordProof(WRONG_PASSWORD)}`);
+    expect(calls[0].proof).toBe(await derivePasswordProof(WRONG_PASSWORD));
+    expectNoQuery(calls);
     expectNoLegacyProof(calls, LEGACY_PROOF.wrongPassword);
   });
 
@@ -66,7 +74,9 @@ describe("openWorkspace", () => {
     await expect(openWorkspace("alice", PASSWORD)).resolves.toEqual({ notes: NOTES, updatedAt: 1_700_000_000 });
 
     expect(calls).toHaveLength(1);
+    expect(calls[0].proof).toBe(await derivePasswordProof(PASSWORD));
     expect(calls.some((call) => call.url.includes("migrate-proof"))).toBe(false);
+    expectNoQuery(calls);
     expectNoLegacyProof(calls, LEGACY_PROOF.password);
   });
 
@@ -85,7 +95,9 @@ describe("openWorkspace", () => {
     expect(calls.map((call) => call.method)).toEqual(["GET", "POST", "GET"]);
     expect(calls[1].url).toMatch(/\/api\/workspaces\/[^/?]+\/migrate-proof$/);
     expect(JSON.parse(calls[1].body)).toEqual({ legacyProof: LEGACY_PROOF.password, newProof: proof });
-    expect(calls[2].url).toContain(`?proof=${proof}`);
+    expect(calls[1].proof).toBeNull();
+    expect(calls[2].proof).toBe(proof);
+    expectNoQuery(calls);
     for (const call of calls) expect(call.url).not.toContain(LEGACY_PROOF.password);
   });
 
@@ -100,6 +112,20 @@ describe("openWorkspace", () => {
 
     expect(calls.map((call) => call.method)).toEqual(["GET", "POST"]);
     expect(JSON.parse(calls[1].body)).toMatchObject({ legacyProof: LEGACY_PROOF.wrongPassword });
+    expectNoQuery(calls);
     for (const call of calls) expect(call.url).not.toContain(LEGACY_PROOF.wrongPassword);
+  });
+});
+
+describe("deleteWorkspace", () => {
+  it("sends the PBKDF2 proof in the header, not the URL", async () => {
+    const calls = stubFetch(() => Response.json({ success: true }));
+
+    await deleteWorkspace("alice", PASSWORD);
+
+    expect(calls).toHaveLength(1);
+    expect(calls[0].method).toBe("DELETE");
+    expect(calls[0].proof).toBe(await derivePasswordProof(PASSWORD));
+    expectNoQuery(calls);
   });
 });

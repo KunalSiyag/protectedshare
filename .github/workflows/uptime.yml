@@ -1,0 +1,52 @@
+name: Uptime
+
+# Checks the site, the API and the remote MCP server every 15 minutes. A failed run is the alert:
+# GitHub emails a failed scheduled run to whoever last changed the cron line below, and the run log
+# says which check failed. It also runs on a pull request that changes this file, so a change is
+# proven from GitHub's network before it merges.
+# GitHub turns schedules off after 60 days without a commit to the repository; re-enable the
+# workflow from the Actions tab if that happens.
+on:
+  schedule:
+    - cron: "7,22,37,52 * * * *"
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - ".github/workflows/uptime.yml"
+
+permissions: {}
+
+jobs:
+  check:
+    name: Check endpoints
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Check the home page, api /health and mcp /health
+        run: |
+          failed=0
+          # check <url> [text the body must contain]
+          check() {
+            local url="$1" expect="${2:-}" body status
+            body="$(mktemp)"
+            # Three tries, 20 seconds apart, so one dropped request doesn't page anyone.
+            status="$(curl --silent --show-error --fail --location --max-time 20 \
+              --retry 2 --retry-delay 20 --retry-all-errors \
+              --user-agent "ProtectedShare-Uptime (+https://github.com/${GITHUB_REPOSITORY})" \
+              --output "$body" --write-out "%{http_code}" "$url" || true)"
+            if [ "$status" != "200" ]; then
+              echo "::error title=Uptime::$url answered HTTP ${status:-000}"
+              failed=1
+            elif [ -n "$expect" ] && ! grep -q "$expect" "$body"; then
+              echo "::error title=Uptime::$url answered 200 without $expect"
+              failed=1
+            else
+              echo "OK  $url"
+            fi
+            rm -f "$body"
+          }
+          check "https://protectedshare.me/" "ProtectedShare"
+          check "https://api.protectedshare.me/health" '"status":"ok"'
+          check "https://mcp.protectedshare.me/health" '"status":"ok"'
+          exit "$failed"

@@ -1,3 +1,4 @@
+import { WORKSPACE_TOKEN_HEADER } from "@protectedshare/contracts/constants";
 import { decrypt, encrypt, derivePasswordProof, sha256, type EncryptedPayload } from "@protectedshare/crypto";
 import { apiUrl } from "./api";
 
@@ -155,9 +156,9 @@ export async function openWorkspace(username: string, password: string): Promise
   }
 
   const passwordProof = await derivePasswordProof(password);
-  const open = () => fetch(apiUrl(`/api/workspaces/${encodeURIComponent(hashedUsername)}?proof=${encodeURIComponent(passwordProof)}`), {
+  const open = () => fetch(apiUrl(`/api/workspaces/${encodeURIComponent(hashedUsername)}`), {
     method: "GET",
-    headers: { "Accept": "application/json" }
+    headers: { "Accept": "application/json", [WORKSPACE_TOKEN_HEADER]: passwordProof }
   });
 
   let response = await open();
@@ -282,8 +283,9 @@ export async function deleteWorkspace(username: string, password: string): Promi
   const hashedUsername = await hashUsername(username);
   const passwordProof = await derivePasswordProof(password);
 
-  const response = await fetch(apiUrl(`/api/workspaces/${encodeURIComponent(hashedUsername)}?proof=${encodeURIComponent(passwordProof)}`), {
-    method: "DELETE"
+  const response = await fetch(apiUrl(`/api/workspaces/${encodeURIComponent(hashedUsername)}`), {
+    method: "DELETE",
+    headers: { [WORKSPACE_TOKEN_HEADER]: passwordProof }
   });
 
   if (!response.ok) {

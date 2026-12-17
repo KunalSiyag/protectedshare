@@ -1,4 +1,7 @@
+import { WORKSPACE_TOKEN_HEADER } from "@protectedshare/contracts";
 import { BASE64_URL_PATTERN, jsonError, type AppContext } from "./env";
+import { verifyProofWithLock } from "./limits";
+import { hashToken } from "./tokens";
 
 /**
  * Input limits for Notepad sync (the /api/workspaces routes), checked before anything reaches D1.
@@ -71,18 +74,69 @@ export function isWorkspacePayload(value: unknown, maxBlobChars = MAX_WORKSPACE_
  */
 export const LEGACY_PROOF_CUTOFF = 1_784_160_000; // 2026-07-16T00:00:00Z
 
-type WorkspaceDates = { created_at: number; updated_at: number };
+/**
+ * A notepad row stores "h1:" + base64url(SHA-256(proof)), so the table alone can't open, change or delete a
+ * notepad. Rows written before that hold the proof itself until a check upgrades them (verifyWorkspaceProof).
+ */
+const HASHED_PROOF_PREFIX = "h1:";
 
-/** Whether a notepad may still hold the legacy SHA-256 proof (see LEGACY_PROOF_CUTOFF). */
-export function mayHoldLegacyProof(row: WorkspaceDates): boolean {
-  return row.created_at < LEGACY_PROOF_CUTOFF && row.updated_at < LEGACY_PROOF_CUTOFF;
+type WorkspaceAuthRow = { password_proof: string; created_at: number; updated_at: number };
+
+/** The stored form of a proof. */
+export async function storedProof(proof: string): Promise<string> {
+  return HASHED_PROOF_PREFIX + (await hashToken(proof));
+}
+
+/**
+ * Whether a notepad may still hold the legacy SHA-256 proof (see LEGACY_PROOF_CUTOFF). A hashed proof was written
+ * by a current client (a create, a migration, or a check of the PBKDF2 proof), so it never is.
+ */
+export function mayHoldLegacyProof(row: WorkspaceAuthRow): boolean {
+  return !row.password_proof.startsWith(HASHED_PROOF_PREFIX) && row.created_at < LEGACY_PROOF_CUTOFF && row.updated_at < LEGACY_PROOF_CUTOFF;
+}
+
+/**
+ * The proof on a GET or DELETE: the X-Workspace-Token header the web client sends, or the ?proof= query string that
+ * older clients send. The header keeps it out of URLs; Workers Logs records request headers but shows the value of
+ * any whose name contains "token" as REDACTED. `fromQuery` marks a ?proof=, which can still be a legacy proof.
+ */
+export function workspaceProofParam(c: AppContext): { proof: string | undefined; fromQuery: boolean } {
+  const header = c.req.header(WORKSPACE_TOKEN_HEADER);
+  return header === undefined ? { proof: c.req.query("proof"), fromQuery: true } : { proof: header, fromQuery: false };
+}
+
+/**
+ * Checks a presented proof against a notepad's stored one, with the guess lock applied (lib/limits.ts). With
+ * `upgrade`, a row that still holds the raw proof is rewritten to its hash once the proof matches. Callers set it
+ * for proofs from the header or a body, which only carry the PBKDF2 proof, never for ?proof=.
+ */
+export async function verifyWorkspaceProof(
+  c: AppContext,
+  username: string,
+  stored: string,
+  presented: string,
+  failure: () => Response,
+  options: { upgrade: boolean },
+): Promise<Response | null> {
+  const hashed = stored.startsWith(HASHED_PROOF_PREFIX);
+  const comparable = hashed ? await storedProof(presented) : presented;
+  const denied = await verifyProofWithLock(c, "workspace", username, stored, comparable, failure);
+  if (denied || hashed || !options.upgrade) return denied;
+  try {
+    await c.env.DB.prepare("UPDATE workspaces SET password_proof = ? WHERE username = ? AND password_proof = ?")
+      .bind(await storedProof(stored), username, stored)
+      .run();
+  } catch (error) {
+    console.error("Couldn't store a notepad's proof as a hash:", error);
+  }
+  return null;
 }
 
 /**
  * The 401 for a wrong proof on open. When the notepad may still hold the legacy proof it says so
  * (`legacyProof: true`); only then does the client send that proof, in a POST body to migrate-proof.
  */
-export function openDenied(row: WorkspaceDates): Response {
+export function openDenied(row: WorkspaceAuthRow): Response {
   const flag = mayHoldLegacyProof(row) ? { legacyProof: true } : {};
   return Response.json(
     { error: "Invalid username or password.", code: "INVALID_CREDENTIALS", ...flag },

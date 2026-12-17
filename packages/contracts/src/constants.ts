@@ -20,6 +20,9 @@ export const DELETE_TOKEN_HEADER = "X-Delete-Token";
 /** Per-download session token from POST /api/drops/:id/start. Required on chunk GETs and /consume. */
 export const DOWNLOAD_TOKEN_HEADER = "X-Download-Token";
 
+/** Notepad password proof on GET and DELETE /api/workspaces/:username (never in the URL). */
+export const WORKSPACE_TOKEN_HEADER = "X-Workspace-Token";
+
 /** Plaintext cap the file-drop UI should enforce (25 MiB). */
 export const MAX_DROP_PLAINTEXT_BYTES = 26_214_400;
 
