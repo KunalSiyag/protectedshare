@@ -95,3 +95,13 @@ simple = { limit = 5, period = 60 }
 name = "RL_CREATE"
 namespace_id = "71006"
 simple = { limit = 600, period = 60 }
+
+# Contact-form messages (POST /api/inquiries) per client IP, IPv6 grouped by /64. Every message is
+# stored, and each can email the operator, so the same limit keyed site-wide also caps those emails
+# (5 a minute per Cloudflare location; past it messages are stored without an email), the way
+# RL_REPORT caps report emails. Behind a relay or the built-in /api proxy the per-IP count is shared
+# by everyone on that address, like RL_CREATE.
+[[ratelimits]]
+name = "RL_INQUIRY"
+namespace_id = "71007"
+simple = { limit = 5, period = 60 }

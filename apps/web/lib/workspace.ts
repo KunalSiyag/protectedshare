@@ -129,6 +129,24 @@ export type OpenWorkspaceResult = {
   updatedAt: number;
 };
 
+/** Whether a failed open says the notepad may still hold the legacy SHA-256 proof. */
+async function flagsLegacyProof(response: Response): Promise<boolean> {
+  const payload = await response.clone().json().catch(() => null) as { legacyProof?: unknown } | null;
+  return payload?.legacyProof === true;
+}
+
+/**
+ * Notepads created before the PBKDF2 proof may still store base64url(SHA-256(password)). Only for a notepad the
+ * server flags, this sends that legacy proof once, in a POST body (never a URL), with the PBKDF2 proof to replace it.
+ */
+async function upgradeLegacyProof(hashedUsername: string, password: string, passwordProof: string): Promise<Response> {
+  return fetch(apiUrl(`/api/workspaces/${encodeURIComponent(hashedUsername)}/migrate-proof`), {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ legacyProof: await sha256(password), newProof: passwordProof })
+  });
+}
+
 export async function openWorkspace(username: string, password: string): Promise<OpenWorkspaceResult> {
   const hashedUsername = await hashUsername(username);
 
@@ -137,24 +155,18 @@ export async function openWorkspace(username: string, password: string): Promise
   }
 
   const passwordProof = await derivePasswordProof(password);
-
-  let response = await fetch(apiUrl(`/api/workspaces/${encodeURIComponent(hashedUsername)}?proof=${encodeURIComponent(passwordProof)}`), {
+  const open = () => fetch(apiUrl(`/api/workspaces/${encodeURIComponent(hashedUsername)}?proof=${encodeURIComponent(passwordProof)}`), {
     method: "GET",
     headers: { "Accept": "application/json" }
   });
 
-  let isLegacy = false;
-  if (!response.ok && response.status === 401) {
-    // Attempt fallback with legacy proof (SHA-256)
-    const legacyProof = await sha256(password);
-    const legacyResponse = await fetch(apiUrl(`/api/workspaces/${encodeURIComponent(hashedUsername)}?proof=${encodeURIComponent(legacyProof)}`), {
-      method: "GET",
-      headers: { "Accept": "application/json" }
-    });
-
-    if (legacyResponse.ok) {
-      response = legacyResponse;
-      isLegacy = true;
+  let response = await open();
+  if (response.status === 401 && (await flagsLegacyProof(response))) {
+    const upgraded = await upgradeLegacyProof(hashedUsername, password, passwordProof);
+    if (upgraded.ok) {
+      response = await open();
+    } else if (upgraded.status !== 401) {
+      response = upgraded;
     }
   }
 
@@ -177,21 +189,6 @@ export async function openWorkspace(username: string, password: string): Promise
 
   if (verifier !== WORKSPACE_VERIFIER) {
     throw new Error("Invalid username or password.");
-  }
-
-  // Upgrade the proof on the server dynamically and transparently
-  if (isLegacy) {
-    try {
-      const legacyProof = await sha256(password);
-      await fetch(apiUrl(`/api/workspaces/${encodeURIComponent(hashedUsername)}/migrate-proof`), {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ legacyProof, newProof: passwordProof })
-      });
-      console.log(`[Migration] Successfully upgraded password proof to PBKDF2 for workspace: ${username}`);
-    } catch (migrationErr) {
-      console.error("[Migration] Failed to migrate password proof to PBKDF2 format:", migrationErr);
-    }
   }
 
   const decryptedVault = await decrypt(

@@ -2,6 +2,7 @@ import json
 import urllib.request
 import re
 import os
+import sys
 
 KEY = "d3a7e4b2c1f94856a9d0b3c2e1f4a5b6"
 HOST = "protectedshare.me"
@@ -17,19 +18,19 @@ def main():
         print(f"Local sitemap not found at {SITEMAP_PATH}. Attempting HTTP fallback fetch...")
         try:
             url = f"https://{HOST}/sitemap.xml"
-            with urllib.request.urlopen(url) as response:
+            with urllib.request.urlopen(url, timeout=60) as response:
                 xml_data = response.read().decode("utf-8")
             print("Successfully fetched sitemap via HTTP.")
         except Exception as e:
             print(f"Error: Unable to load sitemap locally or via HTTP: {e}")
-            return
+            return 1
 
     # Extract all <loc> tags from the sitemap
     urls = re.findall(r'<loc>(.*?)</loc>', xml_data)
 
     if not urls:
         print("No URLs found in sitemap.")
-        return
+        return 1
 
     print(f"Found {len(urls)} URLs in sitemap.")
 
@@ -48,14 +49,19 @@ def main():
         headers={"Content-Type": "application/json; charset=utf-8"}
     )
 
+    # Any failure exits non-zero so the workflow run shows it instead of passing.
     try:
-        response = urllib.request.urlopen(req)
+        response = urllib.request.urlopen(req, timeout=60)
         print(f"IndexNow submission successful! Status: {response.status}")
     except urllib.error.HTTPError as e:
         print(f"Failed to submit to IndexNow: HTTP {e.code} - {e.reason}")
         print(e.read().decode('utf-8'))
-    except urllib.error.URLError as e:
-        print(f"Failed to submit to IndexNow: {e.reason}")
+        return 1
+    except OSError as e:
+        # URLError (DNS, refused connections) and timeouts.
+        print(f"Failed to submit to IndexNow: {getattr(e, 'reason', e)}")
+        return 1
+    return 0
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

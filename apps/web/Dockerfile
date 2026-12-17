@@ -17,8 +17,11 @@ COPY --from=build /app/node_modules ./node_modules
 COPY --from=build /app/package.json ./package.json
 COPY --from=build /app/package-lock.json ./package-lock.json
 COPY --from=build /app/apps/web/package.json ./apps/web/package.json
-COPY --from=build /app/apps/web/.next ./apps/web/.next
+# next start writes its caches under .next (.next/cache), so the unprivileged node user owns that
+# directory. Everything else stays root-owned and read-only to it.
+COPY --from=build --chown=node:node /app/apps/web/.next ./apps/web/.next
 COPY --from=build /app/apps/web/public ./apps/web/public
 COPY --from=build /app/packages ./packages
+USER node
 EXPOSE 3000
 CMD ["npm", "run", "start", "-w", "@protectedshare/web"]
