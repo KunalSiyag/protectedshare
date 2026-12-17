@@ -63,6 +63,33 @@ export function isWorkspacePayload(value: unknown, maxBlobChars = MAX_WORKSPACE_
   );
 }
 
+/**
+ * Notepads created before the web client switched to the PBKDF2 proof (live 2026-07-01 21:16 UTC) store
+ * base64url(SHA-256(password)) until an open upgrades them. A save needs the PBKDF2 proof, so only a notepad
+ * created and last saved before this cutoff can still hold the old one. The two weeks of margin cover tabs that
+ * kept running the old script.
+ */
+export const LEGACY_PROOF_CUTOFF = 1_784_160_000; // 2026-07-16T00:00:00Z
+
+type WorkspaceDates = { created_at: number; updated_at: number };
+
+/** Whether a notepad may still hold the legacy SHA-256 proof (see LEGACY_PROOF_CUTOFF). */
+export function mayHoldLegacyProof(row: WorkspaceDates): boolean {
+  return row.created_at < LEGACY_PROOF_CUTOFF && row.updated_at < LEGACY_PROOF_CUTOFF;
+}
+
+/**
+ * The 401 for a wrong proof on open. When the notepad may still hold the legacy proof it says so
+ * (`legacyProof: true`); only then does the client send that proof, in a POST body to migrate-proof.
+ */
+export function openDenied(row: WorkspaceDates): Response {
+  const flag = mayHoldLegacyProof(row) ? { legacyProof: true } : {};
+  return Response.json(
+    { error: "Invalid username or password.", code: "INVALID_CREDENTIALS", ...flag },
+    { status: 401, headers: { "Cache-Control": "no-store" } },
+  );
+}
+
 /** A 413 when the encrypted vault is over the cap, otherwise null. */
 export function vaultTooLarge(vault: unknown): Response | null {
   const blob = vault && typeof vault === "object" ? (vault as { encryptedBlob?: unknown }).encryptedBlob : undefined;

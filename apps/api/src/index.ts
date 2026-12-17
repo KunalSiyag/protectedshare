@@ -14,6 +14,8 @@ import {
   isShortText,
   isWorkspacePayload,
   isWorkspaceProof,
+  mayHoldLegacyProof,
+  openDenied,
   vaultTooLarge,
   workspaceUsernameParam,
 } from "./lib/workspaces";
@@ -207,7 +209,7 @@ const handleGetWorkspace = async (c: Context<{ Bindings: Bindings }>) => {
 
   await ensureWorkspacesTable(c.env.DB);
   const row = await c.env.DB.prepare(
-    `SELECT username, password_proof, verifier_blob, verifier_iv, verifier_salt, vault_blob, vault_iv, vault_salt, updated_at
+    `SELECT username, password_proof, verifier_blob, verifier_iv, verifier_salt, vault_blob, vault_iv, vault_salt, updated_at, created_at
      FROM workspaces
      WHERE username = ?`
   )
@@ -219,9 +221,7 @@ const handleGetWorkspace = async (c: Context<{ Bindings: Bindings }>) => {
   }
 
   // Password guesses are counted per notepad; too many lock it for a while (lib/limits.ts).
-  const denied = await verifyProofWithLock(c, "workspace", username, row.password_proof, proof, () =>
-    jsonError("Invalid username or password.", "INVALID_CREDENTIALS", 401)
-  );
+  const denied = await verifyProofWithLock(c, "workspace", username, row.password_proof, proof, () => openDenied(row));
   if (denied) return denied;
 
   return c.json({
@@ -407,26 +407,32 @@ const handleWorkspaceHeartbeat = async (c: Context<{ Bindings: Bindings }>) => {
   }
 };
 
+// Replaces a notepad's legacy SHA-256 proof with the PBKDF2 one. The client calls it only after an open's 401 flags
+// the notepad (openDenied in lib/workspaces.ts), with both proofs in the body.
 const handleMigratePasswordProof = async (c: Context<{ Bindings: Bindings }>) => {
-  await ensureWorkspacesTable(c.env.DB);
-  const username = (c.req.param("username") || "").trim().toLowerCase();
-  if (!username) {
-    return jsonError("Username is required.", "MISSING_USERNAME", 400);
-  }
+  const param = workspaceUsernameParam(c);
+  if (!param.ok) return param.response;
+  const { username } = param;
 
-  const body = await c.req.json().catch(() => null) as { legacyProof?: string; newProof?: string } | null;
-  if (!body || typeof body.legacyProof !== "string" || !body.legacyProof.trim() || typeof body.newProof !== "string" || !body.newProof.trim()) {
+  const read = await readJsonBody(c, MAX_WORKSPACE_SMALL_BODY_BYTES);
+  if (!read.ok) return read.response;
+  const body = (read.body && typeof read.body === "object" ? read.body : {}) as { legacyProof?: unknown; newProof?: unknown };
+  if (!isWorkspaceProof(body.legacyProof) || !isWorkspaceProof(body.newProof)) {
     return jsonError("Invalid migration payload.", "INVALID_PAYLOAD", 400);
   }
 
+  await ensureWorkspacesTable(c.env.DB);
   const row = await c.env.DB.prepare(
-    "SELECT password_proof FROM workspaces WHERE username = ?"
+    "SELECT password_proof, created_at, updated_at FROM workspaces WHERE username = ?"
   )
     .bind(username)
-    .first<{ password_proof: string }>();
+    .first<{ password_proof: string; created_at: number; updated_at: number }>();
 
   if (!row) {
     return jsonError("Notepad not found.", "WORKSPACE_NOT_FOUND", 404);
+  }
+  if (!mayHoldLegacyProof(row)) {
+    return jsonError("This notepad already uses the current password proof.", "NOT_LEGACY_WORKSPACE", 409);
   }
 
   const denied = await verifyProofWithLock(c, "workspace", username, row.password_proof, body.legacyProof, () =>
@@ -436,13 +442,13 @@ const handleMigratePasswordProof = async (c: Context<{ Bindings: Bindings }>) =>
 
   try {
     await c.env.DB.prepare(
-      "UPDATE workspaces SET password_proof = ? WHERE username = ?"
+      "UPDATE workspaces SET password_proof = ? WHERE username = ? AND password_proof = ?"
     )
-      .bind(body.newProof, username)
+      .bind(body.newProof, username, row.password_proof)
       .run();
   } catch (err: unknown) {
-    const msg = err instanceof Error ? err.message : "Database error";
-    return jsonError(`Failed to migrate proof: ${msg}`, "DATABASE_ERROR", 500);
+    console.error("Failed to upgrade notepad password proof:", err);
+    return jsonError("Couldn't update the notepad. Try again in a moment.", "DATABASE_ERROR", 500);
   }
 
   return c.json({ success: true });
