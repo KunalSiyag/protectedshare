@@ -1,14 +1,15 @@
-import { createHash } from "node:crypto";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { derivePasswordProof, encrypt } from "@protectedshare/crypto";
 import { openWorkspace } from "./workspace";
 
 const PASSWORD = "correct horse battery staple";
+const WRONG_PASSWORD = "not the password";
 
-/** base64url(SHA-256(password)): the unsalted legacy proof the old open flow sent after any 401. */
-function sha256Proof(password: string): string {
-  return createHash("sha256").update(password).digest("base64url");
-}
+/** base64url(SHA-256(password)): the unsalted legacy proof the old open flow sent after any 401, precomputed. */
+const LEGACY_PROOF = {
+  password: "xLvLH77JnWW_WdhcjLYu4tuWPw_hBvSD2a-nO9Tjmoo",
+  wrongPassword: "75a0sLNZxWOWsmcB97rWNpUn4h4Ux_wJtv5o3BxMcfU",
+};
 
 type Call = { url: string; method: string; body: string };
 
@@ -25,11 +26,10 @@ function stubFetch(answer: (url: string) => Response): Call[] {
   return calls;
 }
 
-function expectNoSha256Proof(calls: Call[], password: string): void {
-  const hash = sha256Proof(password);
+function expectNoLegacyProof(calls: Call[], legacyProof: string): void {
   for (const call of calls) {
-    expect(call.url).not.toContain(hash);
-    expect(call.body).not.toContain(hash);
+    expect(call.url).not.toContain(legacyProof);
+    expect(call.body).not.toContain(legacyProof);
   }
 }
 
@@ -39,15 +39,14 @@ afterEach(() => {
 
 describe("openWorkspace", () => {
   it("sends one request for a wrong password, with the PBKDF2 proof only", async () => {
-    const wrong = "not the password";
     const calls = stubFetch(() => Response.json({ error: "Invalid username or password.", code: "INVALID_CREDENTIALS" }, { status: 401 }));
 
-    await expect(openWorkspace("alice", wrong)).rejects.toThrow("Invalid username or password.");
+    await expect(openWorkspace("alice", WRONG_PASSWORD)).rejects.toThrow("Invalid username or password.");
 
     expect(calls).toHaveLength(1);
     expect(calls[0].method).toBe("GET");
-    expect(calls[0].url).toContain(`?proof=${await derivePasswordProof(wrong)}`);
-    expectNoSha256Proof(calls, wrong);
+    expect(calls[0].url).toContain(`?proof=${await derivePasswordProof(WRONG_PASSWORD)}`);
+    expectNoLegacyProof(calls, LEGACY_PROOF.wrongPassword);
   });
 
   it("opens with one request and never calls migrate-proof", async () => {
@@ -60,6 +59,6 @@ describe("openWorkspace", () => {
 
     expect(calls).toHaveLength(1);
     expect(calls.some((call) => call.url.includes("migrate-proof"))).toBe(false);
-    expectNoSha256Proof(calls, PASSWORD);
+    expectNoLegacyProof(calls, LEGACY_PROOF.password);
   });
 });
