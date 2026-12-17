@@ -18,7 +18,7 @@ export const KUNAL_SIYAG: Author = {
 export const AUTHORS: Author[] = [KUNAL_SIYAG];
 
 /** JSON-LD node id for an author, so the Organization's founder and the blog's bylines name one Person. */
-export function personId(author: Author): string {
+function personId(author: Author): string {
   return `${author.url}#person`;
 }
 

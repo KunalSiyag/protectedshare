@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { KUNAL_SIYAG, personId } from "./authors";
+import { KUNAL_SIYAG, personJsonLd } from "./authors";
 
 export const SITE_URL = "https://protectedshare.me";
 export const SITE_NAME = "ProtectedShare";
@@ -83,7 +83,7 @@ export const WEBSITE_ID = `${SITE_URL}/#website`;
 /**
  * Profiles that are the project itself: the source, and the web image the self-host guide uses.
  * Add the npm page of protectedshare-mcp once that package is published. The maintainer's GitHub
- * profile belongs to the founder (lib/authors.ts), not here.
+ * profile is the founder's, so it sits on the founder node below.
  */
 const SAME_AS = [
   "https://github.com/KunalSiyag/protectedshare",
@@ -104,12 +104,7 @@ export function organizationJsonLd() {
     description:
       "Open-source web app for handing off an encrypted note, .env file, file, or one-time secret without an account.",
     sameAs: SAME_AS,
-    founder: {
-      "@type": "Person",
-      "@id": personId(KUNAL_SIYAG),
-      name: KUNAL_SIYAG.name,
-      url: KUNAL_SIYAG.url,
-    },
+    founder: personJsonLd(KUNAL_SIYAG),
     contactPoint: {
       "@type": "ContactPoint",
       email: "admin@protectedshare.me",
