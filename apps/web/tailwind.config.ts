@@ -32,6 +32,7 @@ const config: Config = {
         seal: {
           DEFAULT: token("seal"),
           soft: "rgb(var(--seal) / var(--soft-a))",
+          ink: token("seal-ink"),
         },
         ok: {
           DEFAULT: token("ok"),

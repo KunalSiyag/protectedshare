@@ -7,7 +7,7 @@ import { PRODUCT_GROUPS } from "../../lib/site-nav";
 import { pageMetadata } from "../../lib/seo";
 
 export const metadata = pageMetadata({
-  title: "About",
+  title: { absolute: "About ProtectedShare: Open-Source Encrypted Sharing" },
   description:
     "What ProtectedShare is for: handing off an encrypted note, .env file, file or one-time secret without an account. Open source, MIT licensed.",
   path: "/about",

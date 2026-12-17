@@ -26,6 +26,7 @@ const columns: { title: string; links: { href: string; label: string }[] }[] = [
     links: [
       { href: "/security", label: "Security model" },
       { href: "/self-host", label: "Self-host" },
+      { href: "/integrations", label: "Integrations" },
       { href: "/integrations/claude", label: "Claude connector" },
       { href: "/pricing", label: "Pricing" },
       { href: "/blog", label: "Blog" },
@@ -107,7 +108,7 @@ export default function SiteFooter() {
             <a
               href="https://appfinder.tech/"
               rel="noopener"
-              className="rounded-[4px] text-ink-2 outline-none hover:text-ink hover:underline focus-visible:ring-2 focus-visible:ring-seal/45"
+              className="rounded-[4px] text-ink-2 underline decoration-line-strong underline-offset-[3px] outline-none hover:text-ink hover:decoration-ink focus-visible:ring-2 focus-visible:ring-seal/45"
             >
               AppFinder
             </a>

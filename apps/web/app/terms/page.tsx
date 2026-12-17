@@ -30,7 +30,7 @@ export default function TermsPage() {
         lead="Plain terms for a free tool. Use it lawfully, keep your own keys, and know that we can't recover what we can't read."
         meta={
           <>
-            <span>Last updated October 12, 2026</span>
+            <span>Last updated October 13, 2026</span>
             <MetaDot />
             <span>Applies to protectedshare.me</span>
           </>

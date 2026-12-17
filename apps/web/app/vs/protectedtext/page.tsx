@@ -1,12 +1,14 @@
 import type { Metadata } from "next";
 import ComparisonPage, { PS, type ComparisonRow, type Faq } from "../comparison";
+import { comparisonMetadata } from "../meta";
 
 const DESCRIPTION =
   "ProtectedText vs ProtectedShare: both encrypt in the browser. We add self-destructing links, read limits, file drops and a local-first notepad.";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = comparisonMetadata({
   title: "ProtectedText Alternative (AES-256-GCM)",
   description: DESCRIPTION,
+  path: "/vs/protectedtext",
   keywords: [
     "ProtectedText alternative",
     "protected text alternative",
@@ -21,20 +23,7 @@ export const metadata: Metadata = {
     "zero knowledge note sharing",
     "encrypted notepad alternative",
   ],
-  alternates: {
-    canonical: "https://protectedshare.me/vs/protectedtext",
-  },
-  openGraph: {
-    title: "ProtectedText Alternative (AES-256-GCM) — ProtectedShare",
-    description: DESCRIPTION,
-    url: "https://protectedshare.me/vs/protectedtext",
-  },
-  twitter: {
-    card: "summary_large_image",
-    title: "ProtectedText Alternative (AES-256-GCM) — ProtectedShare",
-    description: DESCRIPTION,
-  },
-};
+});
 
 const rows: ComparisonRow[] = [
   {

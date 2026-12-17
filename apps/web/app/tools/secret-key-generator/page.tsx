@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import AppLink from "../../../components/app-link";
 import JsonLd from "../../../components/json-ld";
-import { SITE_URL, breadcrumbJsonLd, faqPageJsonLd, pageMetadata } from "../../../lib/seo";
+import { ORGANIZATION_ID, SITE_URL, breadcrumbJsonLd, faqPageJsonLd, pageMetadata } from "../../../lib/seo";
 import { ContentSection, Faq, PointList, RelatedTools } from "../_components/tool-content";
 import { KEYS_FAQ } from "./faq";
 import SecretKeyClient from "./secret-key-client";
@@ -36,6 +36,7 @@ const appJsonLd = {
   browserRequirements: "Requires a browser with Web Crypto.",
   isAccessibleForFree: true,
   offers: { "@type": "Offer", price: "0", priceCurrency: "USD" },
+  publisher: { "@id": ORGANIZATION_ID },
   featureList: [
     "Random bytes from 16 to 128 as hex, base64 or base64url",
     "JWT HS256 secret, Django SECRET_KEY, Rails secret_key_base, Auth.js AUTH_SECRET",

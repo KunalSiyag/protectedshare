@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { KUNAL_SIYAG, personId } from "./authors";
 
 export const SITE_URL = "https://protectedshare.me";
 export const SITE_NAME = "ProtectedShare";
@@ -38,13 +39,14 @@ export function pageMetadata({
   path,
   keywords,
 }: {
-  title: string;
+  /** The root layout appends " | ProtectedShare"; pass `{ absolute }` for a title that already names the site. */
+  title: string | { absolute: string };
   description: string;
   path: string;
   keywords?: string[];
 }): Metadata {
   const url = path === "/" ? SITE_URL : `${SITE_URL}${path}`;
-  const socialTitle = `${title} — ${SITE_NAME}`;
+  const socialTitle = typeof title === "string" ? `${title} — ${SITE_NAME}` : title.absolute;
 
   return {
     title,
@@ -71,10 +73,28 @@ export function pageMetadata({
   };
 }
 
+/**
+ * Node ids that join the site's JSON-LD into one graph. The root layout puts the Organization and
+ * WebSite nodes on every page, so other nodes can point at them with `{ "@id": ... }`.
+ */
+export const ORGANIZATION_ID = `${SITE_URL}/#organization`;
+export const WEBSITE_ID = `${SITE_URL}/#website`;
+
+/**
+ * Profiles that are the project itself: the source, and the web image the self-host guide uses.
+ * Add the npm page of protectedshare-mcp once that package is published. The maintainer's GitHub
+ * profile belongs to the founder (lib/authors.ts), not here.
+ */
+const SAME_AS = [
+  "https://github.com/KunalSiyag/protectedshare",
+  "https://github.com/KunalSiyag/protectedshare/pkgs/container/protectedshare-web",
+];
+
 export function organizationJsonLd() {
   return {
     "@context": "https://schema.org",
     "@type": "Organization",
+    "@id": ORGANIZATION_ID,
     name: SITE_NAME,
     url: SITE_URL,
     logo: {
@@ -83,7 +103,13 @@ export function organizationJsonLd() {
     },
     description:
       "Open-source web app for handing off an encrypted note, .env file, file, or one-time secret without an account.",
-    sameAs: ["https://github.com/KunalSiyag/protectedshare"],
+    sameAs: SAME_AS,
+    founder: {
+      "@type": "Person",
+      "@id": personId(KUNAL_SIYAG),
+      name: KUNAL_SIYAG.name,
+      url: KUNAL_SIYAG.url,
+    },
     contactPoint: {
       "@type": "ContactPoint",
       email: "admin@protectedshare.me",
@@ -96,11 +122,13 @@ export function websiteJsonLd() {
   return {
     "@context": "https://schema.org",
     "@type": "WebSite",
+    "@id": WEBSITE_ID,
     name: SITE_NAME,
     url: SITE_URL,
     description: DEFAULT_DESCRIPTION,
     publisher: {
       "@type": "Organization",
+      "@id": ORGANIZATION_ID,
       name: SITE_NAME,
       url: SITE_URL,
     },
@@ -124,6 +152,7 @@ export function webApplicationJsonLd() {
       price: "0",
       priceCurrency: "USD",
     },
+    publisher: { "@id": ORGANIZATION_ID },
     featureList: [
       "AES-256-GCM encryption in the browser; the key travels in the link fragment",
       "Secure notes with burn after reading, a link key, a separate password, or both",

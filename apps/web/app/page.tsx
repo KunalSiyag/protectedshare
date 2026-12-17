@@ -11,7 +11,7 @@ import ToolIndex from "../components/home/tool-index";
 import UsageStats from "../components/home/usage-stats";
 import WhatWeStore from "../components/home/what-we-store";
 import { HOME_FAQS } from "../lib/home-faq";
-import { DEFAULT_DESCRIPTION, SITE_URL, faqPageJsonLd, webApplicationJsonLd } from "../lib/seo";
+import { DEFAULT_DESCRIPTION, SITE_NAME, SITE_URL, faqPageJsonLd, webApplicationJsonLd } from "../lib/seo";
 
 const TITLE = "Zero-Knowledge Secret Sharing | ProtectedShare";
 const GITHUB_URL = "https://github.com/KunalSiyag/protectedshare";
@@ -25,6 +25,9 @@ export const metadata: Metadata = {
     title: TITLE,
     description: DEFAULT_DESCRIPTION,
     url: SITE_URL,
+    type: "website",
+    siteName: SITE_NAME,
+    locale: "en_US",
   },
   twitter: {
     card: "summary_large_image",

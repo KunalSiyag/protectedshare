@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import type { ReactNode, Ref } from "react";
 import { cn } from "@protectedshare/ui";
 
 export type ToolLayoutProps = {
@@ -16,6 +16,8 @@ export type ToolLayoutProps = {
   children: ReactNode;
   /** Renders as <main> by default. Use "div" if the page already has a <main>. */
   as?: "main" | "div";
+  /** Makes the title focusable (tabIndex -1), for moving focus to it when the view below changes. */
+  titleRef?: Ref<HTMLHeadingElement>;
   className?: string;
 };
 
@@ -32,6 +34,7 @@ export default function ToolLayout({
   aside,
   children,
   as: Root = "main",
+  titleRef,
   className,
 }: ToolLayoutProps) {
   return (
@@ -39,7 +42,13 @@ export default function ToolLayout({
       <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div className="min-w-0 max-w-[680px]">
           {eyebrow ? <p className="eyebrow mb-3">{eyebrow}</p> : null}
-          <h1 className="text-[32px] font-semibold leading-[36px] tracking-[-0.035em] text-ink sm:text-h1">{title}</h1>
+          <h1
+            ref={titleRef}
+            tabIndex={titleRef ? -1 : undefined}
+            className="text-[32px] font-semibold leading-[36px] tracking-[-0.035em] text-ink outline-none sm:text-h1"
+          >
+            {title}
+          </h1>
           {description ? <p className="mt-3 text-[16px] leading-[25px] text-ink-2 sm:text-lead">{description}</p> : null}
           {meta ? <div className="mt-4 flex flex-wrap items-center gap-2">{meta}</div> : null}
         </div>

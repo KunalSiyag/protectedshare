@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { SITE_NAME } from "../../../lib/seo";
 import ComparisonPage, { PS, type ComparisonRow, type Faq } from "../comparison";
 
 export const metadata: Metadata = {
@@ -22,6 +23,9 @@ export const metadata: Metadata = {
     description:
       "Browser-side AES-256-GCM encryption, expiring links, configurable read limits, and encrypted file drops. Free, no signup.",
     url: "https://protectedshare.me/vs/onetimesecret",
+    type: "website",
+    siteName: SITE_NAME,
+    locale: "en_US",
   },
   twitter: {
     card: "summary_large_image",

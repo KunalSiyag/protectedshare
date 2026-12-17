@@ -37,15 +37,17 @@ export function MyLinksLink({ className, onNavigate }: { className?: string; onN
       href="/links"
       onClick={onNavigate}
       aria-current={active ? "page" : undefined}
-      aria-label={count > 0 ? `My links, ${count} active` : "My links"}
       className={cn(buttonVariants({ variant: "ghost", size: "sm" }), "gap-1.5 px-2.5", active && "text-ink", className)}
     >
       <Link2 aria-hidden="true" strokeWidth={1.75} />
       My links
       {count > 0 ? (
-        <span className="tabular ml-0.5 inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-ink px-1 text-[11px] font-semibold leading-none text-on-ink">
-          {count > 99 ? "99+" : count}
-        </span>
+        <>
+          <span className="tabular ml-0.5 inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-ink px-1 text-[11px] font-semibold leading-none text-on-ink">
+            {count > 99 ? "99+" : count}
+          </span>
+          <span className="sr-only"> active</span>
+        </>
       ) : null}
     </AppLink>
   );

@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import AppLink from "../../../components/app-link";
 import JsonLd from "../../../components/json-ld";
-import { SITE_URL, breadcrumbJsonLd, faqPageJsonLd, pageMetadata } from "../../../lib/seo";
+import { ORGANIZATION_ID, SITE_URL, breadcrumbJsonLd, faqPageJsonLd, pageMetadata } from "../../../lib/seo";
 import { ContentSection, Faq, PointList, RelatedTools } from "../_components/tool-content";
 import BreachCheckerClient from "./breach-checker-client";
 import { BREACH_FAQ } from "./faq";
@@ -35,6 +35,7 @@ const appJsonLd = {
   browserRequirements: "Requires a browser with Web Crypto.",
   isAccessibleForFree: true,
   offers: { "@type": "Offer", price: "0", priceCurrency: "USD" },
+  publisher: { "@id": ORGANIZATION_ID },
   featureList: [
     "Checks the Pwned Passwords list from Have I Been Pwned",
     "k-anonymity: only the first 5 characters of the SHA-1 hash are sent",

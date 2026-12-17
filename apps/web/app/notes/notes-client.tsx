@@ -251,6 +251,7 @@ export default function NotesClient() {
 
   return (
     <ToolLayout
+      as="div"
       eyebrow="Share"
       title="Send a self-destructing note"
       description="Write it, seal it in this browser, send the link. By default it burns after one read."
@@ -345,7 +346,6 @@ export default function NotesClient() {
                     invalid={Boolean(textError)}
                     aria-describedby={`${textId}-count${textError ? ` ${textId}-error` : ""}`}
                     className="min-h-[220px] text-[15px] leading-[1.6]"
-                    autoFocus
                   />
                   <div className="flex items-center justify-between gap-3 text-meta text-ink-3">
                     <span className="flex items-center gap-1.5">

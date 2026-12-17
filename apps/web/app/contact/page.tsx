@@ -5,7 +5,7 @@ import { DefinitionList, PageHeader, RailSection } from "../../components/market
 import { pageMetadata } from "../../lib/seo";
 
 export const metadata = pageMetadata({
-  title: "Contact",
+  title: "Contact: Bugs, Security and Abuse Reports",
   description: "Ask about ProtectedShare, report a problem, or enquire about a dedicated instance. Email admin@protectedshare.me.",
   path: "/contact",
 });

@@ -8,7 +8,8 @@
  * Colors are RGB channel triplets so Tailwind opacity modifiers work: bg-ink/5, ring-seal/40.
  * Light is the default. `.dark` (on <html> or any ancestor) switches to dark; `.light` forces light
  * inside a dark ancestor. Seal (vermilion) is reserved for: the brand mark, sealed/encrypted state
- * chips, burn markers, the active nav/step indicator and the focus ring.
+ * chips, burn markers, the active nav/step indicator and the focus ring. Seal-ink is seal for small
+ * text, such as the chips: darker in light, so it keeps 4.5:1 on a seal-soft tint.
  */
 :root,
 .light {
@@ -23,6 +24,7 @@
   --ink-3: 99 109 109;
   --on-ink: 255 255 255;
   --seal: 232 71 15;
+  --seal-ink: 179 56 10;
   --ok: 14 112 67;
   --warn: 161 92 0;
   --danger: 196 43 28;
@@ -44,6 +46,7 @@
   --ink-3: 125 136 136;
   --on-ink: 10 15 15;
   --seal: 255 107 54;
+  --seal-ink: 255 107 54;
   --ok: 60 203 127;
   --warn: 240 176 72;
   --danger: 255 122 107;

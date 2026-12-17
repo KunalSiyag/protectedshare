@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import { Breadcrumb } from "../../components/breadcrumb";
@@ -6,12 +7,19 @@ import { PageHeader } from "../../components/marketing";
 import { AUTHORS } from "../../lib/authors";
 import { itemListJsonLd, pageMetadata } from "../../lib/seo";
 
-export const metadata = pageMetadata({
-  title: "Authors",
-  description:
-    "Who writes the ProtectedShare blog: guides on browser-side encryption, one-time links and sharing credentials safely.",
-  path: "/authors",
-});
+/**
+ * With one author, this list says less than /authors/kunal-siyag, so it stays out of search results
+ * and the sitemap (its links are still followed). Index it again once there's more than one author.
+ */
+export const metadata: Metadata = {
+  ...pageMetadata({
+    title: { absolute: "Authors of the ProtectedShare Blog" },
+    description:
+      "Who writes the ProtectedShare blog: guides on browser-side encryption, one-time links and sharing credentials safely.",
+    path: "/authors",
+  }),
+  robots: { index: false, follow: true },
+};
 
 export default function AuthorsPage() {
   const authors = AUTHORS.map((author) => ({ ...author, path: `/authors/${author.slug}` }));

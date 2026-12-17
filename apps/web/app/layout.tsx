@@ -43,9 +43,8 @@ export const metadata: Metadata = {
   authors: [{ name: "ProtectedShare Team" }],
   creator: "ProtectedShare",
   metadataBase: new URL("https://protectedshare.me"),
-  alternates: {
-    canonical: "/",
-  },
+  // No canonical here: routes that don't set one (404s, the share target) would inherit it and point at
+  // the homepage. Every indexable page sets its own.
   // No images here: app/opengraph-image.tsx (or a route's own opengraph-image.tsx) supplies
   // og:image, and Next copies it to twitter:image.
   openGraph: {

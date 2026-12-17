@@ -9,12 +9,21 @@ import JsonLd from "../../../components/json-ld";
 import AppLink from "../../../components/app-link";
 import { Breadcrumb } from "../../../components/breadcrumb";
 import { MetaDot } from "../../../components/marketing";
-import { SITE_NAME, SITE_URL, ogImageUrl } from "../../../lib/seo";
+import { ORGANIZATION_ID, SITE_NAME, SITE_URL, ogImageUrl } from "../../../lib/seo";
 import Markdown, { extractHeadings } from "../markdown";
 
 type PageProps = {
   params: Promise<{ slug: string }>;
 };
+
+/**
+ * Post dates are calendar days (YYYY-MM-DD) in India Standard Time, the maintainer's time zone.
+ * Article meta tags and schema.org want a full timestamp with an offset, so each date becomes the
+ * start of that day there.
+ */
+function isoDateTime(day: string): string {
+  return `${day}T00:00:00+05:30`;
+}
 
 function formatDate(dateString: string): string {
   return new Intl.DateTimeFormat("en-US", {
@@ -71,8 +80,8 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
       type: "article",
       siteName: SITE_NAME,
       locale: "en_US",
-      publishedTime: post.publishedAt,
-      modifiedTime: post.updatedAt,
+      publishedTime: isoDateTime(post.publishedAt),
+      modifiedTime: isoDateTime(post.updatedAt),
       authors: [post.author.url],
       section: post.category,
     },
@@ -114,11 +123,12 @@ export default async function BlogPostPage({ params }: PageProps) {
           headline: post.title,
           description: post.description,
           image: ogImageUrl(`/blog/${post.slug}`),
-          datePublished: post.publishedAt,
-          dateModified: post.updatedAt,
+          datePublished: isoDateTime(post.publishedAt),
+          dateModified: isoDateTime(post.updatedAt),
           author: personJsonLd(post.author),
           publisher: {
             "@type": "Organization",
+            "@id": ORGANIZATION_ID,
             name: SITE_NAME,
             url: SITE_URL,
             logo: {

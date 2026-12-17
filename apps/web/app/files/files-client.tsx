@@ -418,6 +418,7 @@ export default function FilesClient() {
 
   return (
     <ToolLayout
+      as="div"
       eyebrow="Share"
       title="Send files securely, no signup"
       description="Send files up to 25 MB. They're encrypted in this browser, then deleted after the downloads you allow."

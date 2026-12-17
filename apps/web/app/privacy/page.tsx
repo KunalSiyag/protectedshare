@@ -92,7 +92,7 @@ export default function PrivacyPage() {
         lead="Your browser encrypts what you share. Our server keeps ciphertext and the few facts it needs to enforce limits. This page lists every one of them."
         meta={
           <>
-            <span>Last updated October 13, 2026</span>
+            <span>Last updated October 15, 2026</span>
             <MetaDot />
             <span>Applies to protectedshare.me</span>
           </>

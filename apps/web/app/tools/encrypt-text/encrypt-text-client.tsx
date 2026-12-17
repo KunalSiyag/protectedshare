@@ -260,6 +260,7 @@ export default function EncryptTextClient() {
 
   return (
     <ToolLayout
+      as="div"
       eyebrow="Free tool"
       title="Encrypt text"
       description="Lock text with a password into a block you can paste anywhere. Only the password opens it. Nothing is uploaded."

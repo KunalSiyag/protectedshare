@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import AppLink from "../../../components/app-link";
 import JsonLd from "../../../components/json-ld";
-import { SITE_URL, breadcrumbJsonLd, faqPageJsonLd, pageMetadata } from "../../../lib/seo";
+import { ORGANIZATION_ID, SITE_URL, breadcrumbJsonLd, faqPageJsonLd, pageMetadata } from "../../../lib/seo";
 import { ContentSection, Faq, PointList, RelatedTools } from "../_components/tool-content";
 import { WIFI_FAQ } from "./faq";
 import WifiQrClient from "./wifi-qr-client";
@@ -35,6 +35,7 @@ const appJsonLd = {
   browserRequirements: "Requires a modern browser with JavaScript.",
   isAccessibleForFree: true,
   offers: { "@type": "Offer", price: "0", priceCurrency: "USD" },
+  publisher: { "@id": ORGANIZATION_ID },
   featureList: [
     "WPA, WPA2 and WPA3, WEP and open networks",
     "Hidden networks",

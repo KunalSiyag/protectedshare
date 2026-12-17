@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { cn } from "@protectedshare/ui";
 import AppLink from "./app-link";
 import JsonLd from "./json-ld";
-import { SITE_URL, breadcrumbJsonLd, faqPageJsonLd } from "../lib/seo";
+import { ORGANIZATION_ID, SITE_URL, breadcrumbJsonLd, faqPageJsonLd } from "../lib/seo";
 import { ContentSection, Faq, PointList, RelatedTools, type FaqItem } from "../app/tools/_components/tool-content";
 
 export type ToolGuideStep = { title: string; body: ReactNode };
@@ -122,6 +122,7 @@ export default function ToolGuide({
     browserRequirements: "Requires a browser with Web Crypto.",
     isAccessibleForFree: true,
     offers: { "@type": "Offer", price: "0", priceCurrency: "USD" },
+    publisher: { "@id": ORGANIZATION_ID },
     featureList: features,
   };
 

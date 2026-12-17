@@ -66,7 +66,7 @@ const FAQ: FaqItem[] = [
 
 export default function NotepadPage() {
   return (
-    <>
+    <main className="w-full">
       <NotepadClient />
       {/* The open workspace is a full-width app; the guide is for the sign-in screen only. */}
       <ToolGuide
@@ -165,6 +165,6 @@ export default function NotepadPage() {
           { href: "/blog/best-free-encrypted-notepad-online", title: "Choosing an encrypted notepad", body: "What to look for before you trust one." },
         ]}
       />
-    </>
+    </main>
   );
 }

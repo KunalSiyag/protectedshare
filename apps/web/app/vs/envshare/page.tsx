@@ -1,12 +1,14 @@
 import type { Metadata } from "next";
 import ComparisonPage, { PS, type ComparisonRow, type Faq } from "../comparison";
+import { comparisonMetadata } from "../meta";
 
 const DESCRIPTION =
   "EnvShare vs ProtectedShare: both encrypt .env files in the browser with AES-GCM. ProtectedShare adds notes with a password, file drops and secret requests.";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = comparisonMetadata({
   title: "EnvShare Alternative for .env Files",
   description: DESCRIPTION,
+  path: "/vs/envshare",
   keywords: [
     "EnvShare alternative",
     "share env file securely",
@@ -19,20 +21,7 @@ export const metadata: Metadata = {
     "developer secret sharing",
     "temporary secret link",
   ],
-  alternates: {
-    canonical: "https://protectedshare.me/vs/envshare",
-  },
-  openGraph: {
-    title: "EnvShare Alternative for .env Files — ProtectedShare",
-    description: DESCRIPTION,
-    url: "https://protectedshare.me/vs/envshare",
-  },
-  twitter: {
-    card: "summary_large_image",
-    title: "EnvShare Alternative for .env Files — ProtectedShare",
-    description: DESCRIPTION,
-  },
-};
+});
 
 const rows: ComparisonRow[] = [
   {

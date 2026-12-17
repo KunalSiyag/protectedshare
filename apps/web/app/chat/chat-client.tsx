@@ -124,14 +124,16 @@ export default function ChatClient({ guide }: { guide?: React.ReactNode }) {
         </>
       )}
       <div className={mounted ? "contents" : "contents [.chat-joining_&]:hidden"}>
-        <Lobby
-          name={name}
-          onNameChange={changeName}
-          prefillRoomId={prefill}
-          onStart={(secret, ttl) => open(secret, ttl)}
-          onJoin={(secret) => open(secret)}
-        />
-        {guide}
+        <main className="w-full">
+          <Lobby
+            name={name}
+            onNameChange={changeName}
+            prefillRoomId={prefill}
+            onStart={(secret, ttl) => open(secret, ttl)}
+            onJoin={(secret) => open(secret)}
+          />
+          {guide}
+        </main>
       </div>
     </>
   );

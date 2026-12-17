@@ -59,7 +59,7 @@ const FAQ: FaqItem[] = [
 
 export default function RequestPage() {
   return (
-    <>
+    <main className="w-full">
       <RequestClient />
       <ToolGuide
         appName="ProtectedShare Secret Request"
@@ -148,6 +148,6 @@ export default function RequestPage() {
           { href: "/vs/bitwarden-send", title: "ProtectedShare vs Bitwarden Send", body: "Sharing without an account, compared." },
         ]}
       />
-    </>
+    </main>
   );
 }

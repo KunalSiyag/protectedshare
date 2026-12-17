@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import AppLink from "../../../components/app-link";
 import JsonLd from "../../../components/json-ld";
-import { SITE_URL, breadcrumbJsonLd, faqPageJsonLd, pageMetadata } from "../../../lib/seo";
+import { ORGANIZATION_ID, SITE_URL, breadcrumbJsonLd, faqPageJsonLd, pageMetadata } from "../../../lib/seo";
 import { ContentSection, Faq, PointList, RelatedTools } from "../_components/tool-content";
 import { JWT_FAQ } from "./faq";
 import JwtDecoderClient from "./jwt-decoder-client";
@@ -28,6 +28,7 @@ const appJsonLd = {
   browserRequirements: "Requires a browser with Web Crypto.",
   isAccessibleForFree: true,
   offers: { "@type": "Offer", price: "0", priceCurrency: "USD" },
+  publisher: { "@id": ORGANIZATION_ID },
   featureList: [
     "Decodes header and payload to formatted JSON",
     "exp, iat and nbf shown as dates with relative times",

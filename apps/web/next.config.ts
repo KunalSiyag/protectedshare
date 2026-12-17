@@ -38,6 +38,21 @@ const SENSITIVE_PATHS = [
   "/share-target/:path*",
 ];
 
+/**
+ * Share links, request inboxes, My links and the PWA share target. Their pages carry a noindex meta
+ * tag; this sends the same rule as a header, so it also covers responses without that tag and clients
+ * that ignore robots.txt. robots.txt still asks crawlers not to fetch these paths at all. The
+ * opengraph-image routes under these prefixes belong to the tool pages and stay indexable.
+ */
+const NOINDEX_PATHS = [
+  "/notes/:id((?!opengraph-image$).+)",
+  "/secrets/:id((?!opengraph-image$).+)",
+  "/files/:id((?!opengraph-image$).+)",
+  "/request/:id((?!opengraph-image$).+)",
+  "/links/:path*",
+  "/share-target/:path*",
+];
+
 type PolicyOptions = {
   dev: boolean;
   /** Google Analytics (NEXT_PUBLIC_GA_ID). */
@@ -106,7 +121,7 @@ export function securityHeaders(options: PolicyOptions): Array<{ key: string; va
     { key: "X-Content-Type-Options", value: "nosniff" },
     { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
     { key: "Cross-Origin-Opener-Policy", value: "same-origin" },
-    { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=(), browsing-topics=()" },
+    { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=()" },
   ];
 }
 
@@ -220,6 +235,10 @@ const nextConfig: NextConfig = {
             value: contentSecurityPolicy({ ...policy, analytics: false, cloudflareAnalytics: false }),
           },
         ],
+      })),
+      ...NOINDEX_PATHS.map((source) => ({
+        source,
+        headers: [{ key: "X-Robots-Tag", value: "noindex, nofollow" }],
       })),
     ];
   },
