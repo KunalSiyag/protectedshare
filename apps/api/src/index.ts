@@ -1,6 +1,6 @@
 import { Hono, type Context } from "hono";
 import { cors } from "hono/cors";
-import { type HealthCheck } from "@protectedshare/contracts";
+import { WORKSPACE_TOKEN_HEADER, type HealthCheck } from "@protectedshare/contracts";
 import { type AppEnv, type Bindings, createId, jsonError, nowEpochSeconds, readJsonBody } from "./lib/env";
 import { ensureSchema } from "./lib/schema";
 import { runScheduledPurge } from "./lib/cron";
@@ -16,7 +16,10 @@ import {
   isWorkspaceProof,
   mayHoldLegacyProof,
   openDenied,
+  storedProof,
   vaultTooLarge,
+  verifyWorkspaceProof,
+  workspaceProofParam,
   workspaceUsernameParam,
 } from "./lib/workspaces";
 import { sharesRoutes } from "./routes/shares";
@@ -36,7 +39,7 @@ app.use(
   cors({
     origin: "*",
     allowMethods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-    allowHeaders: ["Content-Type", "Authorization", "X-Auth-Token", "X-Manage-Token", "X-Upload-Token", "X-Delete-Token", "X-Download-Token"],
+    allowHeaders: ["Content-Type", "Authorization", "X-Auth-Token", "X-Manage-Token", "X-Upload-Token", "X-Delete-Token", "X-Download-Token", WORKSPACE_TOKEN_HEADER],
     exposeHeaders: ["Retry-After"],
     maxAge: 600,
   })
@@ -178,7 +181,7 @@ const handleCreateWorkspace = async (c: Context<{ Bindings: Bindings }>) => {
     )
       .bind(
         username,
-        body.passwordProof,
+        await storedProof(body.passwordProof),
         body.verifier.encryptedBlob,
         body.verifier.iv,
         body.verifier.salt,
@@ -201,7 +204,7 @@ const handleGetWorkspace = async (c: Context<{ Bindings: Bindings }>) => {
   const param = workspaceUsernameParam(c);
   if (!param.ok) return param.response;
   const { username } = param;
-  const proof = c.req.query("proof");
+  const { proof, fromQuery } = workspaceProofParam(c);
 
   if (!isWorkspaceProof(proof)) {
     return jsonError("A valid password proof is required.", "INVALID_PASSWORD_PROOF", 400);
@@ -221,7 +224,7 @@ const handleGetWorkspace = async (c: Context<{ Bindings: Bindings }>) => {
   }
 
   // Password guesses are counted per notepad; too many lock it for a while (lib/limits.ts).
-  const denied = await verifyProofWithLock(c, "workspace", username, row.password_proof, proof, () => openDenied(row));
+  const denied = await verifyWorkspaceProof(c, username, row.password_proof, proof, () => openDenied(row), { upgrade: !fromQuery });
   if (denied) return denied;
 
   return c.json({
@@ -266,8 +269,8 @@ const handleUpdateWorkspace = async (c: Context<{ Bindings: Bindings }>) => {
     return jsonError("Notepad not found.", "WORKSPACE_NOT_FOUND", 404);
   }
 
-  const denied = await verifyProofWithLock(c, "workspace", username, row.password_proof, body.passwordProof, () =>
-    jsonError("Invalid credentials.", "INVALID_CREDENTIALS", 401)
+  const denied = await verifyWorkspaceProof(c, username, row.password_proof, body.passwordProof, () =>
+    jsonError("Invalid credentials.", "INVALID_CREDENTIALS", 401), { upgrade: true }
   );
   if (denied) return denied;
 
@@ -313,7 +316,7 @@ const handleDeleteWorkspace = async (c: Context<{ Bindings: Bindings }>) => {
   const param = workspaceUsernameParam(c);
   if (!param.ok) return param.response;
   const { username } = param;
-  const proof = c.req.query("proof");
+  const { proof } = workspaceProofParam(c);
 
   if (!isWorkspaceProof(proof)) {
     return jsonError("A valid password proof is required.", "INVALID_PASSWORD_PROOF", 400);
@@ -330,8 +333,8 @@ const handleDeleteWorkspace = async (c: Context<{ Bindings: Bindings }>) => {
     return jsonError("Notepad not found.", "WORKSPACE_NOT_FOUND", 404);
   }
 
-  const denied = await verifyProofWithLock(c, "workspace", username, row.password_proof, proof, () =>
-    jsonError("Invalid credentials.", "INVALID_CREDENTIALS", 401)
+  const denied = await verifyWorkspaceProof(c, username, row.password_proof, proof, () =>
+    jsonError("Invalid credentials.", "INVALID_CREDENTIALS", 401), { upgrade: false }
   );
   if (denied) return denied;
 
@@ -373,8 +376,8 @@ const handleWorkspaceHeartbeat = async (c: Context<{ Bindings: Bindings }>) => {
     return jsonError("Notepad not found.", "WORKSPACE_NOT_FOUND", 404);
   }
 
-  const denied = await verifyProofWithLock(c, "workspace", username, row.password_proof, body.passwordProof, () =>
-    jsonError("Invalid credentials.", "INVALID_CREDENTIALS", 401)
+  const denied = await verifyWorkspaceProof(c, username, row.password_proof, body.passwordProof, () =>
+    jsonError("Invalid credentials.", "INVALID_CREDENTIALS", 401), { upgrade: true }
   );
   if (denied) return denied;
 
@@ -431,6 +434,7 @@ const handleMigratePasswordProof = async (c: Context<{ Bindings: Bindings }>) =>
   if (!row) {
     return jsonError("Notepad not found.", "WORKSPACE_NOT_FOUND", 404);
   }
+  // A flagged row holds a raw proof, so the legacy proof is compared as presented.
   if (!mayHoldLegacyProof(row)) {
     return jsonError("This notepad already uses the current password proof.", "NOT_LEGACY_WORKSPACE", 409);
   }
@@ -444,7 +448,7 @@ const handleMigratePasswordProof = async (c: Context<{ Bindings: Bindings }>) =>
     await c.env.DB.prepare(
       "UPDATE workspaces SET password_proof = ? WHERE username = ? AND password_proof = ?"
     )
-      .bind(body.newProof, username, row.password_proof)
+      .bind(await storedProof(body.newProof), username, row.password_proof)
       .run();
   } catch (err: unknown) {
     console.error("Failed to upgrade notepad password proof:", err);

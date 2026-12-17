@@ -85,8 +85,8 @@ async function proxy(request: Request): Promise<Response> {
   }
 
   // Binary bodies (file-drop chunks) are forwarded byte-for-byte; custom auth
-  // headers (X-Auth-Token, X-Manage-Token, X-Upload-Token, X-Download-Token, X-Delete-Token) pass
-  // through untouched with the rest of the request headers.
+  // headers (X-Auth-Token, X-Manage-Token, X-Upload-Token, X-Download-Token, X-Delete-Token,
+  // X-Workspace-Token) pass through untouched with the rest of the request headers.
   const hasBody = request.method !== "GET" && request.method !== "HEAD";
   let bodyBuffer: ArrayBuffer | undefined;
   if (hasBody) {

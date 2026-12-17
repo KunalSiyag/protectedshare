@@ -12,6 +12,9 @@ workers_dev = true
 
 [observability]
 enabled = true
+# Leave query strings out of the URLs in Workers Logs and traces: v1 reads and older notepad clients still send a
+# password proof as ?proof=.
+redact_query_string = true
 
 # Configure D1 binding for this Worker.
 [[d1_databases]]

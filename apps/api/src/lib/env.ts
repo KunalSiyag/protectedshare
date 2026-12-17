@@ -27,6 +27,28 @@ export function notifyEmail(env: Bindings, sender: string, senderName: string): 
   return { from: `${senderName} <${sender}@${domain}>`, to: env.NOTIFY_EMAIL_TO?.trim() || "admin@protectedshare.me" };
 }
 
+/**
+ * Sends one operator email through Resend. Never throws: a refusal or a network failure is logged with
+ * `about` (an id, never the content) and Resend's status and error type.
+ */
+export async function sendOperatorEmail(env: Bindings, email: Record<string, unknown>, about: string): Promise<void> {
+  if (!env.RESEND_API_KEY) return;
+  try {
+    const response = await fetch("https://api.resend.com/emails", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${env.RESEND_API_KEY}` },
+      body: JSON.stringify(email),
+    });
+    if (!response.ok) {
+      const detail = (await response.json().catch(() => null)) as { name?: unknown } | null;
+      const kind = typeof detail?.name === "string" ? detail.name.slice(0, 64) : "unknown";
+      console.error(`Resend refused the email for ${about}: HTTP ${response.status} (${kind}).`);
+    }
+  } catch (error) {
+    console.error(`Couldn't reach Resend to email ${about}:`, error instanceof Error ? error.name : "unknown error");
+  }
+}
+
 export type AppEnv = { Bindings: Bindings };
 export type AppContext = Context<AppEnv>;
 

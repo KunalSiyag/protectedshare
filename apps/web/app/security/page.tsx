@@ -390,8 +390,10 @@ inboxToken  = HKDF-SHA256(SHA-256(priv), zero salt, info = "ps/v2/inbox")`}
             <p>
               The notepad uses the original v1 scheme: AES-256-GCM with a key from PBKDF2-SHA256 at 210,000 iterations.
               Local mode keeps the vault in your browser. Synced mode uploads ciphertext, stores your username as a
-              SHA-256 hash, and authorizes saves with a password proof (described under v1 below). A note can be exported
-              as a self-decrypting HTML file that opens offline.
+              SHA-256 hash, and authorizes opens and saves with a password proof (described under v1 below). The proof
+              travels in a <C>X-Workspace-Token</C> header or the request body, never the URL, and the server keeps only a
+              SHA-256 hash of it (an older notepad keeps the proof itself until it's next opened). A
+              note can be exported as a self-decrypting HTML file that opens offline.
             </p>
             <p>
               <AppLink href="/tools/encrypt-text" className="font-medium text-ink underline decoration-line-strong underline-offset-4 hover:decoration-ink">

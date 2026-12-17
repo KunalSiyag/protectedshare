@@ -1,4 +1,4 @@
-import { notifyEmail, type Bindings } from "./env";
+import { notifyEmail, sendOperatorEmail, type Bindings } from "./env";
 
 const HTML_ESCAPES: Record<string, string> = {
   "&": "&amp;",
@@ -54,22 +54,9 @@ export async function emailInquiry(env: Bindings, inquiry: Inquiry): Promise<voi
     <hr />
     <p style="font-size: 11px; color: #71717a;">Stored in D1 with ID: <strong>${escapeHtml(id)}</strong></p>
   `;
-  try {
-    const response = await fetch("https://api.resend.com/emails", {
-      method: "POST",
-      headers: { "Content-Type": "application/json", Authorization: `Bearer ${env.RESEND_API_KEY}` },
-      body: JSON.stringify({
-        ...notifyEmail(env, "deals", "ProtectedShare Deals"),
-        subject: `New Enterprise Deal Inquiry from ${singleLine(name)}`,
-        html,
-      }),
-    });
-    if (!response.ok) {
-      const detail = (await response.json().catch(() => null)) as { name?: unknown } | null;
-      const kind = typeof detail?.name === "string" ? detail.name.slice(0, 64) : "unknown";
-      console.error(`Resend refused the email for inquiry ${id}: HTTP ${response.status} (${kind}).`);
-    }
-  } catch (error) {
-    console.error(`Couldn't reach Resend to email inquiry ${id}:`, error instanceof Error ? error.name : "unknown error");
-  }
+  await sendOperatorEmail(
+    env,
+    { ...notifyEmail(env, "deals", "ProtectedShare Deals"), subject: `New Enterprise Deal Inquiry from ${singleLine(name)}`, html },
+    `inquiry ${id}`,
+  );
 }

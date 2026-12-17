@@ -54,7 +54,7 @@ Short version: AES-256-GCM in the browser via Web Crypto, keys in the URL fragme
 
 ### Legacy v1 links
 
-Links made before v2 keep working. They use PBKDF2 (210,000 iterations) for the encryption key and a separate password proof (PBKDF2 at 100,000 iterations with a fixed salt, then SHA-256) that the server checks. Synced notepad workspaces still authenticate with that proof and store usernames as SHA-256 hashes.
+Links made before v2 keep working. They use PBKDF2 (210,000 iterations) for the encryption key and a separate password proof (PBKDF2 at 100,000 iterations with a fixed salt, then SHA-256) that the server checks. Synced notepad workspaces still authenticate with that proof. The client sends it in an `X-Workspace-Token` header or the request body, never the URL, and the server stores a SHA-256 hash of it, as it does for usernames.
 
 ### Honest limits
 
