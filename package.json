@@ -11,7 +11,8 @@
     "dev:api": "npm run dev -w @protectedshare/api",
     "dev:mcp": "npm run dev -w @protectedshare/mcp",
     "lint": "npm run lint -ws --if-present",
-    "typecheck": "npm run typecheck -ws --if-present"
+    "typecheck": "npm run typecheck -ws --if-present",
+    "test": "npm run test -ws --if-present"
   },
   "devDependencies": {
     "typescript": "^5.8.3"

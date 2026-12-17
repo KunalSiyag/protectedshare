@@ -29,7 +29,7 @@ service = "protectedshare-api"
 
 # Rate limits (Workers Rate Limiting), keyed on the connecting IP (IPv6 grouped by /64), counted per
 # Cloudflare location. Over a limit the Worker answers 429 with Retry-After: 60. Delete a block to
-# turn that limit off. Each namespace_id must be unique in the account (the API uses 71001-71006).
+# turn that limit off. Each namespace_id must be unique in the account (the API uses 71001-71007).
 
 # Flood guard: MCP requests per client IP per minute. Claude's custom connectors connect from
 # Anthropic's servers (shared egress IPs), so this is set far above what people produce.

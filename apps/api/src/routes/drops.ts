@@ -198,22 +198,19 @@ dropsRoutes.put("/api/drops/:id/chunks/:idx", async (c) => {
     return jsonError(`A chunk can be at most ${MAX_DROP_CHUNK_BYTES} bytes.`, "CHUNK_TOO_LARGE", 413);
   }
 
-  // Spending guard: every R2 put is reserved against today's write cap before it's made.
-  const bucket = dropBucket(c.env);
-  if (bucket && !(await reserveR2Ops(c.env, "class_a"))) return dailyLimitReached("upload");
-
   // Reserve the bytes in D1 first. One statement: the size checks and the write happen
   // atomically, so parallel PUTs can't push the stored total past the declared totalBytes or
-  // the storage cap (drop_storage, kept by triggers), and nothing lands after /complete. With R2
-  // the row holds only the size; the bytes follow.
+  // the storage cap (drop_storage, kept by triggers), and nothing lands after /complete. Each
+  // index is stored once: a PUT for an index that's already stored changes nothing (409 below),
+  // so one chunk can't be sent over and over. With R2 the row holds only the size; the bytes follow.
+  const bucket = dropBucket(c.env);
   const written = await db.prepare(
     `INSERT INTO drop_chunks (drop_id, idx, data, size)
      SELECT ?1, ?2, ${bucket ? "X''" : "?5"}, ?3
-     WHERE (SELECT COALESCE(SUM(${CHUNK_SIZE_SQL}), 0) FROM drop_chunks WHERE drop_id = ?1 AND idx != ?2) + ?3
+     WHERE (SELECT COALESCE(SUM(${CHUNK_SIZE_SQL}), 0) FROM drop_chunks WHERE drop_id = ?1) + ?3
            <= (SELECT total_bytes FROM drops WHERE id = ?1 AND is_complete = 0)
-       AND (SELECT bytes FROM drop_storage WHERE id = 1)
-           - COALESCE((SELECT ${CHUNK_SIZE_SQL} FROM drop_chunks WHERE drop_id = ?1 AND idx = ?2), 0) + ?3 <= ?4
-     ON CONFLICT(drop_id, idx) DO UPDATE SET data = excluded.data, size = excluded.size
+       AND (SELECT bytes FROM drop_storage WHERE id = 1) + ?3 <= ?4
+     ON CONFLICT(drop_id, idx) DO NOTHING
      RETURNING idx`
   )
     .bind(drop.id, idx, body.byteLength, dropBudget(c.env).storageBytes, ...(bucket ? [] : [body]))
@@ -224,23 +221,34 @@ dropsRoutes.put("/api/drops/:id/chunks/:idx", async (c) => {
       return jsonError("This drop is already sealed.", "DROP_ALREADY_COMPLETE", 409);
     }
     if (!current) return NOT_FOUND();
-    const existing = await db.prepare(`SELECT ${CHUNK_SIZE_SQL} AS size FROM drop_chunks WHERE drop_id = ? AND idx = ?`)
+    const stored = await db.prepare("SELECT 1 AS stored FROM drop_chunks WHERE drop_id = ? AND idx = ?")
       .bind(drop.id, idx)
-      .first<{ size: number }>();
-    if (await wouldOverfillStorage(c.env, body.byteLength, existing?.size ?? 0)) return storageFull();
+      .first<{ stored: number }>();
+    // The uploader counts this as done: it's what a retry sees when its first attempt landed.
+    if (stored) return jsonError("This chunk is already uploaded.", "CHUNK_ALREADY_STORED", 409);
+    if (await wouldOverfillStorage(c.env, body.byteLength)) return storageFull();
     return jsonError("Upload exceeds the declared totalBytes.", "DROP_TOO_LARGE", 413);
   }
 
   if (bucket) {
+    // Release the reservation when the bytes don't reach R2, so the budget and /complete don't
+    // count bytes that aren't stored and a retry can send the chunk again.
+    const release = () =>
+      db.prepare("DELETE FROM drop_chunks WHERE drop_id = ? AND idx = ? AND LENGTH(data) = 0")
+        .bind(drop.id, idx)
+        .run()
+        .catch((releaseError: unknown) => console.error("Failed to release a chunk reservation:", releaseError));
+    // Spending guard: an R2 put counts against today's write cap only once D1 has accepted the
+    // chunk, so refused PUTs (too large, storage full, sealed, already stored) cost nothing.
+    if (!(await reserveR2Ops(c.env, "class_a"))) {
+      await release();
+      return dailyLimitReached("upload");
+    }
     try {
       await bucket.put(dropChunkKey(drop.id, idx), body);
     } catch (error) {
       console.error("R2 put failed for a drop chunk:", error);
-      // Release the reservation so the budget and /complete don't count bytes that aren't stored.
-      await db.prepare("DELETE FROM drop_chunks WHERE drop_id = ? AND idx = ? AND LENGTH(data) = 0")
-        .bind(drop.id, idx)
-        .run()
-        .catch((releaseError: unknown) => console.error("Failed to release a chunk reservation:", releaseError));
+      await release();
       return jsonError("Couldn't store this chunk. Try again.", "CHUNK_STORE_FAILED", 503);
     }
   }

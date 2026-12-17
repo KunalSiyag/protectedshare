@@ -302,6 +302,9 @@ function putChunk(
       }
       // No API error code: an intermediary failed (proxy 502, dev server 404). Retry.
       if (!code) return reject(new DropError("network", `The upload hit a hiccup (${xhr.status}).`, xhr.status));
+      // The server already has this chunk: an earlier attempt landed even though its answer never
+      // arrived. The server stores each index once, so that counts as uploaded.
+      if (code === "CHUNK_ALREADY_STORED") return resolve();
       if (code === "DROP_CAPACITY") return reject(new DropError("capacity", message ?? "File drop is at capacity right now. Try again later.", xhr.status));
       if (xhr.status === 413) return reject(new DropError("too_large", message ?? "A chunk was too large for the server.", 413));
       if (xhr.status === 404) return reject(new DropError("not_found", "The upload expired on the server. Start again.", 404));

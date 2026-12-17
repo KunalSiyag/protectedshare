@@ -79,16 +79,16 @@ export async function hasR2Headroom(env: Bindings, kind: R2OpClass, count: numbe
 }
 
 /**
- * Whether storing `bytes` more (replacing `replacing` bytes already counted) would pass the
- * storage cap. A missing counter row counts as full: the guard fails closed.
+ * Whether storing `bytes` more would pass the storage cap. A missing counter row counts as
+ * full: the guard fails closed.
  */
-export async function wouldOverfillStorage(env: Bindings, bytes: number, replacing = 0): Promise<boolean> {
+export async function wouldOverfillStorage(env: Bindings, bytes: number): Promise<boolean> {
   const row = await env.DB.prepare("SELECT bytes FROM drop_storage WHERE id = 1").first<{ bytes: number }>();
   if (!row) {
     console.error("drop_storage has no counter row; refusing new file-drop bytes.");
     return true;
   }
-  const over = row.bytes - replacing + bytes > dropBudget(env).storageBytes;
+  const over = row.bytes + bytes > dropBudget(env).storageBytes;
   if (over) console.warn("File-drop storage cap reached; refusing new bytes.");
   return over;
 }

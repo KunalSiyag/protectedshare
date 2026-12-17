@@ -1,10 +1,22 @@
 import { Hono, type Context } from "hono";
 import { cors } from "hono/cors";
 import { type HealthCheck } from "@protectedshare/contracts";
-import { type AppEnv, type Bindings, createId, getPasswordProofParam as getPasswordProof, jsonError, notifyEmail, nowEpochSeconds } from "./lib/env";
+import { type AppEnv, type Bindings, createId, jsonError, nowEpochSeconds, readJsonBody } from "./lib/env";
 import { ensureSchema } from "./lib/schema";
 import { runScheduledPurge } from "./lib/cron";
-import { escapeHtml, singleLine } from "./lib/inquiries";
+import { MAX_INQUIRY_BODY_BYTES, emailInquiry, isValidEmail } from "./lib/inquiries";
+import {
+  MAX_WORKSPACE_BODY_BYTES,
+  MAX_WORKSPACE_SMALL_BODY_BYTES,
+  MAX_WORKSPACE_VAULT_CHARS,
+  WORKSPACE_USERNAME_PATTERN,
+  type WorkspacePayload,
+  isShortText,
+  isWorkspacePayload,
+  isWorkspaceProof,
+  vaultTooLarge,
+  workspaceUsernameParam,
+} from "./lib/workspaces";
 import { sharesRoutes } from "./routes/shares";
 import { manageRoutes } from "./routes/manage";
 import { dropsRoutes } from "./routes/drops";
@@ -13,7 +25,7 @@ import { chatRoutes } from "./routes/chat";
 import { statsRoutes } from "./routes/stats";
 import { reportsRoutes } from "./routes/reports";
 import { notifyRoutes, purgeClosedWatchers } from "./routes/notify";
-import { createFloodGuard, verifyProofWithLock } from "./lib/limits";
+import { createFloodGuard, inquiryLimit, verifyProofWithLock, withinLimit } from "./lib/limits";
 
 const app = new Hono<AppEnv>();
 
@@ -50,12 +62,6 @@ app.route("/", chatRoutes);
 app.route("/", statsRoutes);
 app.route("/", reportsRoutes);
 app.route("/", notifyRoutes);
-
-type WorkspacePayload = {
-  encryptedBlob: string;
-  iv: string;
-  salt: string;
-};
 
 type CreateWorkspaceRequest = {
   username: string;
@@ -119,27 +125,27 @@ async function ensureWorkspaceSessionsTable(db: any): Promise<void> {
 const handleCreateWorkspace = async (c: Context<{ Bindings: Bindings }>) => {
   const flooded = await createFloodGuard(c);
   if (flooded) return flooded;
-  await ensureWorkspacesTable(c.env.DB);
-  const body = await c.req.json().catch(() => null) as CreateWorkspaceRequest | null;
+  // Sizes and shapes are checked before anything reaches D1 (lib/workspaces.ts).
+  const read = await readJsonBody(c, MAX_WORKSPACE_BODY_BYTES);
+  if (!read.ok) return read.response;
+  const body = (read.body && typeof read.body === "object" ? read.body : {}) as Partial<CreateWorkspaceRequest>;
+  const tooLarge = vaultTooLarge(body.vault);
+  if (tooLarge) return tooLarge;
   if (
-    !body ||
     typeof body.username !== "string" ||
-    !body.username.trim() ||
-    typeof body.passwordProof !== "string" ||
-    !body.passwordProof.trim() ||
-    !body.verifier ||
-    !body.vault ||
-    typeof body.verifier.encryptedBlob !== "string" ||
-    typeof body.verifier.iv !== "string" ||
-    typeof body.verifier.salt !== "string" ||
-    typeof body.vault.encryptedBlob !== "string" ||
-    typeof body.vault.iv !== "string" ||
-    typeof body.vault.salt !== "string"
+    !isWorkspaceProof(body.passwordProof) ||
+    !isWorkspacePayload(body.verifier) ||
+    !isWorkspacePayload(body.vault, MAX_WORKSPACE_VAULT_CHARS)
   ) {
     return jsonError("Invalid workspace registration payload.", "INVALID_PAYLOAD", 400);
   }
+  const hashedUsername = body.username.trim();
+  if (!WORKSPACE_USERNAME_PATTERN.test(hashedUsername)) {
+    return jsonError("Invalid notepad username.", "INVALID_USERNAME", 400);
+  }
 
-  const username = body.username.trim().toLowerCase();
+  await ensureWorkspacesTable(c.env.DB);
+  const username = hashedUsername.toLowerCase();
   const createdAt = nowEpochSeconds();
 
   // Check if exists
@@ -182,25 +188,24 @@ const handleCreateWorkspace = async (c: Context<{ Bindings: Bindings }>) => {
       )
       .run();
   } catch (err: unknown) {
-    const msg = err instanceof Error ? err.message : "Database error";
-    return jsonError(`Failed to create notepad: ${msg}`, "DATABASE_ERROR", 500);
+    console.error("Failed to create notepad:", err);
+    return jsonError("Couldn't create the notepad. Try again in a moment.", "DATABASE_ERROR", 500);
   }
 
   return c.json({ success: true, username }, 201);
 };
 
 const handleGetWorkspace = async (c: Context<{ Bindings: Bindings }>) => {
-  await ensureWorkspacesTable(c.env.DB);
-  const username = (c.req.param("username") || "").trim().toLowerCase();
-  if (!username) {
-    return jsonError("Username is required.", "MISSING_USERNAME", 400);
-  }
-  const proof = getPasswordProof(c.req.query("proof"));
+  const param = workspaceUsernameParam(c);
+  if (!param.ok) return param.response;
+  const { username } = param;
+  const proof = c.req.query("proof");
 
-  if (!proof) {
+  if (!isWorkspaceProof(proof)) {
     return jsonError("A valid password proof is required.", "INVALID_PASSWORD_PROOF", 400);
   }
 
+  await ensureWorkspacesTable(c.env.DB);
   const row = await c.env.DB.prepare(
     `SELECT username, password_proof, verifier_blob, verifier_iv, verifier_salt, vault_blob, vault_iv, vault_salt, updated_at
      FROM workspaces
@@ -236,25 +241,20 @@ const handleGetWorkspace = async (c: Context<{ Bindings: Bindings }>) => {
 };
 
 const handleUpdateWorkspace = async (c: Context<{ Bindings: Bindings }>) => {
-  await ensureWorkspacesTable(c.env.DB);
-  const username = (c.req.param("username") || "").trim().toLowerCase();
-  if (!username) {
-    return jsonError("Username is required.", "MISSING_USERNAME", 400);
-  }
-  const body = await c.req.json().catch(() => null) as UpdateWorkspaceRequest | null;
+  const param = workspaceUsernameParam(c);
+  if (!param.ok) return param.response;
+  const { username } = param;
+  const read = await readJsonBody(c, MAX_WORKSPACE_BODY_BYTES);
+  if (!read.ok) return read.response;
+  const body = (read.body && typeof read.body === "object" ? read.body : {}) as Partial<UpdateWorkspaceRequest>;
+  const tooLarge = vaultTooLarge(body.vault);
+  if (tooLarge) return tooLarge;
 
-  if (
-    !body ||
-    typeof body.passwordProof !== "string" ||
-    !body.passwordProof.trim() ||
-    !body.vault ||
-    typeof body.vault.encryptedBlob !== "string" ||
-    typeof body.vault.iv !== "string" ||
-    typeof body.vault.salt !== "string"
-  ) {
+  if (!isWorkspaceProof(body.passwordProof) || !isWorkspacePayload(body.vault, MAX_WORKSPACE_VAULT_CHARS)) {
     return jsonError("Invalid save payload.", "INVALID_PAYLOAD", 400);
   }
 
+  await ensureWorkspacesTable(c.env.DB);
   // Verify proof and fetch current updated_at
   const row = await c.env.DB.prepare(
     "SELECT password_proof, verifier_blob, verifier_iv, verifier_salt, vault_blob, vault_iv, vault_salt, updated_at FROM workspaces WHERE username = ?"
@@ -302,25 +302,24 @@ const handleUpdateWorkspace = async (c: Context<{ Bindings: Bindings }>) => {
       )
       .run();
   } catch (err: unknown) {
-    const msg = err instanceof Error ? err.message : "Database error";
-    return jsonError(`Failed to save notes: ${msg}`, "DATABASE_ERROR", 500);
+    console.error("Failed to save notepad:", err);
+    return jsonError("Couldn't save the notepad. Try again in a moment.", "DATABASE_ERROR", 500);
   }
 
   return c.json({ success: true, updatedAt });
 };
 
 const handleDeleteWorkspace = async (c: Context<{ Bindings: Bindings }>) => {
-  await ensureWorkspacesTable(c.env.DB);
-  const username = (c.req.param("username") || "").trim().toLowerCase();
-  if (!username) {
-    return jsonError("Username is required.", "MISSING_USERNAME", 400);
-  }
-  const proof = getPasswordProof(c.req.query("proof"));
+  const param = workspaceUsernameParam(c);
+  if (!param.ok) return param.response;
+  const { username } = param;
+  const proof = c.req.query("proof");
 
-  if (!proof) {
+  if (!isWorkspaceProof(proof)) {
     return jsonError("A valid password proof is required.", "INVALID_PASSWORD_PROOF", 400);
   }
 
+  await ensureWorkspacesTable(c.env.DB);
   const row = await c.env.DB.prepare(
     "SELECT password_proof FROM workspaces WHERE username = ?"
   )
@@ -341,26 +340,27 @@ const handleDeleteWorkspace = async (c: Context<{ Bindings: Bindings }>) => {
       .bind(username)
       .run();
   } catch (err: unknown) {
-    const msg = err instanceof Error ? err.message : "Database error";
-    return jsonError(`Failed to delete notepad: ${msg}`, "DATABASE_ERROR", 500);
+    console.error("Failed to delete notepad:", err);
+    return jsonError("Couldn't delete the notepad. Try again in a moment.", "DATABASE_ERROR", 500);
   }
 
   return c.json({ success: true });
 };
 
 const handleWorkspaceHeartbeat = async (c: Context<{ Bindings: Bindings }>) => {
-  await ensureWorkspaceSessionsTable(c.env.DB);
-  await ensureWorkspacesTable(c.env.DB);
+  const param = workspaceUsernameParam(c);
+  if (!param.ok) return param.response;
+  const { username } = param;
 
-  const username = (c.req.param("username") || "").trim().toLowerCase();
-  if (!username) {
-    return jsonError("Username is required.", "MISSING_USERNAME", 400);
-  }
-
-  const body = await c.req.json().catch(() => null) as { passwordProof?: string; clientId?: string } | null;
-  if (!body || typeof body.passwordProof !== "string" || !body.passwordProof.trim() || typeof body.clientId !== "string" || !body.clientId.trim()) {
+  const read = await readJsonBody(c, MAX_WORKSPACE_SMALL_BODY_BYTES);
+  if (!read.ok) return read.response;
+  const body = (read.body && typeof read.body === "object" ? read.body : {}) as { passwordProof?: unknown; clientId?: unknown };
+  if (!isWorkspaceProof(body.passwordProof) || !isShortText(body.clientId)) {
     return jsonError("Invalid heartbeat payload.", "INVALID_PAYLOAD", 400);
   }
+
+  await ensureWorkspaceSessionsTable(c.env.DB);
+  await ensureWorkspacesTable(c.env.DB);
 
   // Verify ownership
   const row = await c.env.DB.prepare(
@@ -402,8 +402,8 @@ const handleWorkspaceHeartbeat = async (c: Context<{ Bindings: Bindings }>) => {
 
     return c.json({ success: true, activeOtherUsers: count });
   } catch (err: unknown) {
-    const msg = err instanceof Error ? err.message : "Database error";
-    return jsonError(`Heartbeat failed: ${msg}`, "DATABASE_ERROR", 500);
+    console.error("Notepad heartbeat failed:", err);
+    return jsonError("Heartbeat failed. Try again in a moment.", "DATABASE_ERROR", 500);
   }
 };
 
@@ -470,20 +470,23 @@ app.post("/api/workspace/:username/migrate-proof", handleMigratePasswordProof);
 app.post("/api/inquiries", async (c) => {
   const flooded = await createFloodGuard(c);
   if (flooded) return flooded;
-  let body: { name?: unknown; email?: unknown; company?: unknown; message?: unknown };
-  try {
-    body = await c.req.json();
-  } catch {
-    return jsonError("Invalid JSON body", "INVALID_JSON", 400);
-  }
+  const read = await readJsonBody(c, MAX_INQUIRY_BODY_BYTES);
+  if (!read.ok) return read.response;
+  const body = (read.body && typeof read.body === "object" ? read.body : {}) as { name?: unknown; email?: unknown; company?: unknown; message?: unknown };
 
   const name = typeof body.name === "string" ? body.name.trim().slice(0, 200) : "";
-  const email = typeof body.email === "string" ? body.email.trim().slice(0, 320) : "";
+  const email = typeof body.email === "string" ? body.email.trim() : "";
   const company = typeof body.company === "string" ? body.company.trim().slice(0, 200) : "";
   const message = typeof body.message === "string" ? body.message.trim().slice(0, 10_000) : "";
   if (!name || !email || !message) {
     return jsonError("Name, email, and message are required fields.", "MISSING_FIELDS", 400);
   }
+  if (!isValidEmail(email)) {
+    return jsonError("Enter a valid email address so we can reply.", "INVALID_EMAIL", 400);
+  }
+
+  const limited = await inquiryLimit(c);
+  if (limited) return limited;
 
   const id = createId(16);
   const createdAt = nowEpochSeconds();
@@ -500,36 +503,10 @@ app.post("/api/inquiries", async (c) => {
     return jsonError("Failed to save inquiry.", "DATABASE_ERROR", 500);
   }
 
-  if (c.env.RESEND_API_KEY) {
-    try {
-      const emailBody = {
-        ...notifyEmail(c.env, "deals", "ProtectedShare Deals"),
-        subject: `New Enterprise Deal Inquiry from ${singleLine(name)}`,
-        html: `
-          <h2>New Deal Inquiry</h2>
-          <p><strong>Name:</strong> ${escapeHtml(name)}</p>
-          <p><strong>Email:</strong> ${escapeHtml(email)}</p>
-          <p><strong>Company:</strong> ${escapeHtml(company || "Not provided")}</p>
-          <p><strong>Message:</strong></p>
-          <blockquote style="background: #f4f4f5; border-left: 4px solid #3b82f6; padding: 10px; margin: 10px 0;">
-            ${escapeHtml(message).replace(/\n/g, "<br>")}
-          </blockquote>
-          <hr />
-          <p style="font-size: 11px; color: #71717a;">Stored in D1 with ID: <strong>${escapeHtml(id)}</strong></p>
-        `
-      };
-
-      await fetch("https://api.resend.com/emails", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "Authorization": `Bearer ${c.env.RESEND_API_KEY}`
-        },
-        body: JSON.stringify(emailBody)
-      });
-    } catch {
-      // Fail silently to guarantee client success response
-    }
+  // Every message is stored; email is capped so a flood of messages can't flood the inbox or use up
+  // the Resend quota that abuse reports share. A failed send is logged and never fails the request.
+  if (c.env.RESEND_API_KEY && (await withinLimit(c.env, "RL_INQUIRY", "inquiry-email"))) {
+    await emailInquiry(c.env, { id, name, email, company, message });
   }
 
   return c.json({ success: true, id }, 201);

@@ -10,10 +10,11 @@ import { timingSafeEqual } from "./tokens";
  * - Counts are kept per Cloudflare location and are eventually consistent: they stop floods
  *   and online guessing, not the odd extra request.
  * - Keys name the resource (a share, a room, a request), not the person. Only the create
- *   flood guard uses the client IP, and it is generous on purpose (see createFloodGuard).
+ *   flood guard and the contact-form limit use the client IP; the flood guard is generous on
+ *   purpose (see createFloodGuard).
  */
 
-export type LimiterName = "RL_AUTH" | "RL_CLAIM" | "RL_RESPOND" | "RL_CHAT_POST" | "RL_REPORT" | "RL_CREATE";
+export type LimiterName = "RL_AUTH" | "RL_CLAIM" | "RL_RESPOND" | "RL_CHAT_POST" | "RL_REPORT" | "RL_CREATE" | "RL_INQUIRY";
 
 export type RateLimitBindings = { [K in LimiterName]?: RateLimit };
 
@@ -74,18 +75,36 @@ export function ipBucket(ip: string): string {
 }
 
 /**
+ * The client's address from CF-Connecting-IP, which Cloudflare sets and clients can't forge, as a
+ * limiter key (see ipBucket). Null without one, or on loopback: wrangler dev is not a client, so
+ * local development is never limited.
+ */
+function clientIpBucket(c: AppContext): string | null {
+  const ip = c.req.header("cf-connecting-ip")?.trim();
+  return !ip || isLoopback(ip) ? null : ipBucket(ip);
+}
+
+/**
  * Generous per-IP guard for endpoints that create rows (shares, requests, reports, inquiries,
- * notepads). It keys on CF-Connecting-IP, which Cloudflare sets and clients can't forge.
- * Browsers on the hosted site call the Worker directly, so that is the visitor's address. Requests
- * relayed through a web host carry the host's shared IP instead, so the limit in wrangler.toml is
- * set well above what real people produce, and one client that reaches it there still holds up
- * creates for everyone else on that IP for the rest of the minute.
- * Loopback (wrangler dev) is not a client, so local development is never limited.
+ * notepads). Browsers on the hosted site call the Worker directly, so CF-Connecting-IP is the
+ * visitor's address. Requests relayed through a web host carry the host's shared IP instead, so
+ * the limit in wrangler.toml is set well above what real people produce, and one client that
+ * reaches it there still holds up creates for everyone else on that IP for the rest of the minute.
  */
 export async function createFloodGuard(c: AppContext): Promise<Response | null> {
-  const ip = c.req.header("cf-connecting-ip")?.trim();
-  if (!ip || isLoopback(ip)) return null;
-  return limit(c, "RL_CREATE", `create:${ipBucket(ip)}`, "Too many new links from this network in a short time. Wait a minute, then try again.");
+  const bucket = clientIpBucket(c);
+  if (!bucket) return null;
+  return limit(c, "RL_CREATE", `create:${bucket}`, "Too many new links from this network in a short time. Wait a minute, then try again.");
+}
+
+/**
+ * Contact-form messages per client IP (RL_INQUIRY). Each one can email the operator, so this is
+ * far tighter than the create guard; POST /api/inquiries also caps the emails globally.
+ */
+export async function inquiryLimit(c: AppContext): Promise<Response | null> {
+  const bucket = clientIpBucket(c);
+  if (!bucket) return null;
+  return limit(c, "RL_INQUIRY", `inquiry:${bucket}`, "You've sent several messages in a short time. Wait a minute, then try again.");
 }
 
 /* ------------------------------- Auth lockout ------------------------------- */
