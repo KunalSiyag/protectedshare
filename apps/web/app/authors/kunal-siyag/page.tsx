@@ -14,7 +14,7 @@ const PATH = `/authors/${AUTHOR.slug}`;
 const REPO_URL = "https://github.com/KunalSiyag/protectedshare";
 
 export const metadata = pageMetadata({
-  title: AUTHOR.name,
+  title: { absolute: `${AUTHOR.name}, ${AUTHOR.role}` },
   description:
     "Kunal Siyag maintains ProtectedShare. Articles on browser-side encryption, one-time secret links, and sharing passwords, API keys and .env files safely.",
   path: PATH,

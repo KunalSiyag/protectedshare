@@ -284,6 +284,7 @@ export default function SecretsClient() {
 
   return (
     <ToolLayout
+      as="div"
       eyebrow="Share"
       title="Share .env files and API keys securely"
       description="Send a .env file, an API key or a token. It's sealed in this browser and deleted after the reads you allow."
@@ -407,7 +408,6 @@ export default function SecretsClient() {
                     invalid={Boolean(textError)}
                     aria-describedby={`${textId}-count${textError ? ` ${textId}-error` : ""}`}
                     className={cn("min-h-[240px] whitespace-pre text-[13px] leading-[1.7]", dragging && "border-ink-3 ring-[3px] ring-seal/20")}
-                    autoFocus
                   />
                   <div className="flex items-center justify-between gap-3 text-meta text-ink-3">
                     <span>{varCount > 0 ? `${varCount} ${varCount === 1 ? "variable" : "variables"}` : "Paste, or drop a file here"}</span>

@@ -685,7 +685,7 @@ export default function NotepadClient() {
   // ── Auth screen ──
   if (!session) {
     return (
-      <main className="mx-auto flex w-full max-w-[440px] flex-col py-4 sm:py-10">
+      <div className="mx-auto flex w-full max-w-[440px] flex-col py-4 sm:py-10">
         <p className="eyebrow mb-3">Keep</p>
         <h1 className="text-[32px] font-semibold leading-[36px] tracking-[-0.035em] text-ink sm:text-h1">Encrypted online notepad</h1>
         <p className="mt-3 text-[16px] leading-[25px] text-ink-2">
@@ -820,7 +820,7 @@ export default function NotepadClient() {
             ))}
           </ul>
         </nav>
-      </main>
+      </div>
     );
   }
 
@@ -979,7 +979,7 @@ export default function NotepadClient() {
   );
 
   return (
-    <main className="relative flex h-[calc(100dvh-92px)] min-h-[480px] overflow-hidden rounded-panel border border-line bg-surface shadow-[0_1px_2px_rgb(0_0_0/0.03)]">
+    <div className="relative flex h-[calc(100dvh-92px)] min-h-[480px] overflow-hidden rounded-panel border border-line bg-surface shadow-[0_1px_2px_rgb(0_0_0/0.03)]">
       {/* ═══ Sidebar ═══ */}
       <aside className="hidden w-[264px] shrink-0 border-r border-line bg-surface-2/40 md:block">{sidebar}</aside>
       {sidebarOpen ? (
@@ -1390,7 +1390,7 @@ export default function NotepadClient() {
           </form>
         </ModalDialog>
       )}
-    </main>
+    </div>
   );
 }
 

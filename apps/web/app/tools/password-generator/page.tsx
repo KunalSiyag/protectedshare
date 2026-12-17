@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import JsonLd from "../../../components/json-ld";
-import { SITE_URL, breadcrumbJsonLd, faqPageJsonLd, pageMetadata } from "../../../lib/seo";
+import { ORGANIZATION_ID, SITE_URL, breadcrumbJsonLd, faqPageJsonLd, pageMetadata } from "../../../lib/seo";
 import { ContentSection, Faq, PointList, RelatedTools } from "../_components/tool-content";
 import PasswordGeneratorClient from "./password-generator-client";
 import { PASSWORD_FAQ } from "./faq";
@@ -34,6 +34,7 @@ const appJsonLd = {
   browserRequirements: "Requires a browser with Web Crypto.",
   isAccessibleForFree: true,
   offers: { "@type": "Offer", price: "0", priceCurrency: "USD" },
+  publisher: { "@id": ORGANIZATION_ID },
   featureList: [
     "Random passwords from 8 to 128 characters",
     "Passphrases from 3 to 12 words",
@@ -45,7 +46,7 @@ const appJsonLd = {
 
 export default function PasswordGeneratorPage() {
   return (
-    <>
+    <main className="w-full">
       <JsonLd data={appJsonLd} />
       <JsonLd data={faqPageJsonLd(PASSWORD_FAQ)} />
       <JsonLd
@@ -117,6 +118,6 @@ export default function PasswordGeneratorPage() {
           />
         </ContentSection>
       </div>
-    </>
+    </main>
   );
 }

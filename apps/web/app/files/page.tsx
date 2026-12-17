@@ -61,7 +61,7 @@ const FAQ: FaqItem[] = [
 
 export default function FilesPage() {
   return (
-    <>
+    <main className="w-full">
       <FilesClient />
       <ToolGuide
         appName="ProtectedShare File Drop"
@@ -157,6 +157,6 @@ export default function FilesPage() {
           { href: "/vs/firefox-send", title: "ProtectedShare vs Firefox Send", body: "How file drops compare with Firefox Send." },
         ]}
       />
-    </>
+    </main>
   );
 }

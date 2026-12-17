@@ -6,7 +6,9 @@ import { PRODUCT_GROUPS } from "../lib/site-nav";
 
 export const metadata: Metadata = {
   title: "Page not found",
-  robots: { index: false, follow: true },
+  // Next adds a noindex tag to 404s itself. null drops the root layout's "index, follow" robots and
+  // googlebot tags, which would otherwise sit next to it.
+  robots: null,
 };
 
 export default function NotFound() {

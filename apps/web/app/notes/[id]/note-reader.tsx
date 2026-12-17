@@ -19,6 +19,7 @@ import {
   PasswordGate,
   ReaderLoading,
   ReaderServerView,
+  useOpenedFocus,
 } from "../_shared/reader-ui";
 import SafeMarkdown from "../_shared/safe-markdown";
 import { useShareReader } from "../_shared/use-share-reader";
@@ -50,6 +51,7 @@ export default function NoteReader({ id }: { id: string }) {
   const reader = useShareReader("note", id);
   const { phase, meta, opened } = reader;
   const [view, setView] = useState<"formatted" | "plain">("formatted");
+  const openedFocus = useOpenedFocus(phase === "open");
 
   const expiresAt = meta ? meta.expiresAt * 1000 : null;
   const chips =
@@ -84,7 +86,10 @@ export default function NoteReader({ id }: { id: string }) {
         openLabel="Open the note"
         busy={reader.busy}
         error={reader.error}
-        onOpen={() => void reader.open()}
+        onOpen={() => {
+          openedFocus.track();
+          void reader.open();
+        }}
         chips={chips}
       />
     );
@@ -104,7 +109,10 @@ export default function NoteReader({ id }: { id: string }) {
         openLabel="Open the note"
         busy={reader.busy}
         error={reader.passwordError}
-        onOpen={(password) => void reader.open(password)}
+        onOpen={(password) => {
+          openedFocus.track();
+          void reader.open(password);
+        }}
         chips={chips}
       />
     );
@@ -176,6 +184,7 @@ export default function NoteReader({ id }: { id: string }) {
   return (
     <ToolLayout
       eyebrow="Secure note"
+      titleRef={openedFocus.titleRef}
       title={opening ? "Your note" : "Someone sent you a sealed note"}
       description={
         opening

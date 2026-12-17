@@ -80,14 +80,14 @@ function Spec({ rows }: { rows: [ReactNode, ReactNode][] }) {
   );
 }
 
-function Table({ head, rows, className }: { head: string[]; rows: ReactNode[][]; className?: string }) {
+function Table({ head, rows, className }: { head: ReactNode[]; rows: ReactNode[][]; className?: string }) {
   return (
     <div className={cn("overflow-x-auto rounded-panel border border-line bg-surface", className)}>
       <table className="w-full min-w-[560px] border-collapse text-left text-small">
         <thead>
           <tr className="border-b border-line bg-surface-2/50">
-            {head.map((cell) => (
-              <th key={cell} scope="col" className="whitespace-nowrap px-4 py-2.5 text-meta font-medium text-ink-3">
+            {head.map((cell, index) => (
+              <th key={index} scope="col" className="whitespace-nowrap px-4 py-2.5 text-meta font-medium text-ink-3">
                 {cell}
               </th>
             ))}
@@ -109,9 +109,15 @@ function Table({ head, rows, className }: { head: string[]; rows: ReactNode[][];
   );
 }
 
-function Formula({ children }: { children: ReactNode }) {
+/** Wide formulas scroll sideways, so the block takes keyboard focus and names itself when focused. */
+function Formula({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <pre className="overflow-x-auto rounded-panel border border-line bg-surface-2/50 px-4 py-3.5 font-mono text-[12.5px] leading-[21px] text-ink">
+    <pre
+      tabIndex={0}
+      role="region"
+      aria-label={label}
+      className="overflow-x-auto rounded-panel border border-line bg-surface-2/50 px-4 py-3.5 font-mono text-[12.5px] leading-[21px] text-ink"
+    >
       {children}
     </pre>
   );
@@ -238,7 +244,7 @@ export default function SecurityPage() {
           </Section>
 
           <Section id="encryption" title="Encryption">
-            <Formula>
+            <Formula label="Encryption key derivation">
               {`encKey    = HKDF-SHA256(ikm, salt, info = "ps/v2/enc")   → AES-256-GCM key
 iv        = 12 random bytes, new for every encryption
 aad       = "ps/v2/{kdf}"          (notes and EnvShare)
@@ -257,7 +263,7 @@ blob      = AES-256-GCM(encKey, iv, plaintext, aad)`}
           </Section>
 
           <Section id="auth" title="Proving you hold the key">
-            <Formula>
+            <Formula label="Auth token derivation">
               {`authToken = HKDF-SHA256(ikm, salt, info = "ps/v2/auth")   32 bytes
 authHash  = SHA-256(authToken)                            stored by the server`}
             </Formula>
@@ -280,7 +286,7 @@ authHash  = SHA-256(authToken)                            stored by the server`}
           </Section>
 
           <Section id="fragment" title="The link fragment">
-            <Formula>
+            <Formula label="Example share link">
               <span className="text-ink-3">https://protectedshare.me/notes/x7Kp2Qa9Lm</span>
               <span className="underline decoration-dashed underline-offset-4">#k=Rk3n9Vx2Lq7Tz4Yb8Wm1Pc6Hd0Js5Ga2Fe9Ku3No7</span>
             </Formula>
@@ -326,7 +332,7 @@ authHash  = SHA-256(authToken)                            stored by the server`}
               A request lets someone send you a secret without either of you sharing a password first. It uses public-key
               encryption, so only your browser can open the reply.
             </p>
-            <Formula>
+            <Formula label="Secret request key exchange">
               {`requester   (pub, priv) = ECDH P-256 key pair
             server gets pub (65-byte raw); priv (PKCS#8) lives only in the inbox link #p=
 
@@ -536,7 +542,7 @@ inboxToken  = HKDF-SHA256(SHA-256(priv), zero salt, info = "ps/v2/inbox")`}
               .
             </p>
             <Table
-              head={["", "Remote connector", "Local server"]}
+              head={[<span key="aspect" className="sr-only">Aspect</span>, "Remote connector", "Local server"]}
               rows={[
                 ["Runs", <><C>https://mcp.protectedshare.me/mcp</C>, the Worker <C>protectedshare-mcp</C> on Cloudflare, reached directly (not through the web host). No sign-in.</>, <><C>npx protectedshare-mcp</C> on your computer, over stdio.</>],
                 ["Encrypts", "In the Worker's memory. The text arrives over TLS, is sealed with AES-256-GCM under a fresh link key, and is never stored or logged.", "On your computer, before anything is sent."],

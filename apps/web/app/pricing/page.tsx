@@ -8,7 +8,7 @@ import JsonLd from "../../components/json-ld";
 import { breadcrumbJsonLd, faqPageJsonLd, pageMetadata } from "../../lib/seo";
 
 export const metadata: Metadata = pageMetadata({
-  title: "Pricing",
+  title: "Pricing: Free, Open Source, Self-Hostable",
   description:
     "ProtectedShare is free to use at protectedshare.me and free to self-host under the MIT license. Organizations can ask about a dedicated instance.",
   path: "/pricing",

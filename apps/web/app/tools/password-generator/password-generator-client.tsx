@@ -182,6 +182,7 @@ export default function PasswordGeneratorClient() {
 
   return (
     <ToolLayout
+      as="div"
       eyebrow="Free tool"
       title="Password generator"
       description="Strong passwords, passphrases and PINs, made in your browser. Nothing is sent or saved."

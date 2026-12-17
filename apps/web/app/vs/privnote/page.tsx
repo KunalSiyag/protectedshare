@@ -1,12 +1,14 @@
 import type { Metadata } from "next";
 import ComparisonPage, { PS, type ComparisonRow, type Faq } from "../comparison";
+import { comparisonMetadata } from "../meta";
 
 const DESCRIPTION =
   "Privnote vs ProtectedShare: browser-side AES-256-GCM, self-destructing links, read limits and encrypted file drops. Open source, no signup, no ads.";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = comparisonMetadata({
   title: "Privnote Alternative (Zero-Knowledge)",
   description: DESCRIPTION,
+  path: "/vs/privnote",
   keywords: [
     "Privnote alternative",
     "privnote alternatives",
@@ -19,20 +21,7 @@ export const metadata: Metadata = {
     "anonymous encrypted note sharing",
     "zero knowledge secret link",
   ],
-  alternates: {
-    canonical: "https://protectedshare.me/vs/privnote",
-  },
-  openGraph: {
-    title: "Privnote Alternative (Zero-Knowledge) — ProtectedShare",
-    description: DESCRIPTION,
-    url: "https://protectedshare.me/vs/privnote",
-  },
-  twitter: {
-    card: "summary_large_image",
-    title: "Privnote Alternative (Zero-Knowledge) — ProtectedShare",
-    description: DESCRIPTION,
-  },
-};
+});
 
 const rows: ComparisonRow[] = [
   {

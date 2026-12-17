@@ -5,7 +5,7 @@ export type Tone = "neutral" | "seal" | "ok" | "warn" | "danger";
 
 const tones: Record<Tone, string> = {
   neutral: "bg-ink/[0.06] text-ink-2",
-  seal: "bg-seal-soft text-seal",
+  seal: "bg-seal-soft text-seal-ink",
   ok: "bg-ok-soft text-ok",
   warn: "bg-warn-soft text-warn",
   danger: "bg-danger-soft text-danger",

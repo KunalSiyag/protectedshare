@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import JsonLd from "../../../components/json-ld";
-import { SITE_URL, breadcrumbJsonLd, faqPageJsonLd, pageMetadata } from "../../../lib/seo";
+import { ORGANIZATION_ID, SITE_URL, breadcrumbJsonLd, faqPageJsonLd, pageMetadata } from "../../../lib/seo";
 import type { FaqItem } from "../_components/tool-content";
 import { ContentSection, Faq, PointList, RelatedTools } from "../_components/tool-content";
 import EncryptTextClient from "./encrypt-text-client";
@@ -66,6 +66,7 @@ const appJsonLd = {
   browserRequirements: "Requires a browser with Web Crypto.",
   isAccessibleForFree: true,
   offers: { "@type": "Offer", price: "0", priceCurrency: "USD" },
+  publisher: { "@id": ORGANIZATION_ID },
   featureList: [
     "AES-256-GCM with PBKDF2-SHA256 (600,000 iterations)",
     "Armored text block that can be pasted anywhere",
@@ -76,7 +77,7 @@ const appJsonLd = {
 
 export default function EncryptTextPage() {
   return (
-    <>
+    <main className="w-full">
       <JsonLd data={appJsonLd} />
       <JsonLd data={faqPageJsonLd(FAQ)} />
       <JsonLd
@@ -151,6 +152,6 @@ Version: 2 (AES-256-GCM, PBKDF2-SHA256 600k, HKDF)
           />
         </ContentSection>
       </div>
-    </>
+    </main>
   );
 }

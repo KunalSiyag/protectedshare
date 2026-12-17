@@ -409,7 +409,7 @@ export default function RoomView({ secret, initialTtl, name, onNameChange, onExi
   );
 
   return (
-    <div className="mx-auto flex h-[calc(100dvh-92px)] min-h-[460px] w-full max-w-content flex-col overflow-hidden rounded-panel border border-line bg-surface shadow-[0_1px_2px_rgb(0_0_0/0.03)] md:h-[calc(100dvh-108px)]">
+    <main className="mx-auto flex h-[calc(100dvh-92px)] min-h-[460px] w-full max-w-content flex-col overflow-hidden rounded-panel border border-line bg-surface shadow-[0_1px_2px_rgb(0_0_0/0.03)] md:h-[calc(100dvh-108px)]">
       {/* Header */}
       <header className="flex h-[60px] shrink-0 items-center gap-3 border-b border-line bg-surface px-3 sm:px-4">
         <span className="hidden size-9 shrink-0 items-center justify-center rounded-[10px] border border-line bg-surface-2/60 text-ink-2 sm:flex">
@@ -607,6 +607,6 @@ export default function RoomView({ secret, initialTtl, name, onNameChange, onExi
           }
         }}
       />
-    </div>
+    </main>
   );
 }

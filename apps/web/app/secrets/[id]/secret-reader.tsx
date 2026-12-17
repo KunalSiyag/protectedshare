@@ -18,6 +18,7 @@ import {
   PasswordGate,
   ReaderLoading,
   ReaderServerView,
+  useOpenedFocus,
 } from "../../notes/_shared/reader-ui";
 import { useShareReader } from "../../notes/_shared/use-share-reader";
 import { parseEnv } from "../detect";
@@ -138,6 +139,7 @@ function SecretContent({ text }: { text: string }) {
 export default function SecretReader({ id }: { id: string }) {
   const reader = useShareReader("secret", id);
   const { phase, meta, opened } = reader;
+  const openedFocus = useOpenedFocus(phase === "open");
 
   const left = meta?.remainingReads ?? 1;
   const lastRead = left <= 1;
@@ -174,7 +176,10 @@ export default function SecretReader({ id }: { id: string }) {
         openLabel="Open the secret"
         busy={reader.busy}
         error={reader.error}
-        onOpen={() => void reader.open()}
+        onOpen={() => {
+          openedFocus.track();
+          void reader.open();
+        }}
         chips={chips}
       />
     );
@@ -191,7 +196,10 @@ export default function SecretReader({ id }: { id: string }) {
         openLabel="Open the secret"
         busy={reader.busy}
         error={reader.passwordError}
-        onOpen={(password) => void reader.open(password)}
+        onOpen={(password) => {
+          openedFocus.track();
+          void reader.open(password);
+        }}
         chips={chips}
       />
     );
@@ -235,6 +243,7 @@ export default function SecretReader({ id }: { id: string }) {
   return (
     <ToolLayout
       eyebrow="EnvShare"
+      titleRef={openedFocus.titleRef}
       title={phase === "open" ? "Your secrets" : "Someone shared secrets with you"}
       description={
         phase === "open"

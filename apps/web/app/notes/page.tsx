@@ -58,15 +58,15 @@ const FAQ: FaqItem[] = [
       "Yes. My links, in the browser you used to create it, shows whether the note was opened and lets you delete it early. For that the server keeps a status and a few timestamps, never the note.",
   },
   {
-    question: "Is it free? Do I need an account?",
+    question: "Does the person reading the note need an account?",
     answer:
-      "It's free, and there's no account or email on either side. ProtectedShare is open source under the MIT license, and you can host your own copy.",
+      "No. There's no account or email on either side: the reader needs only the link, and the password if you set one. Notes are free to send, and ProtectedShare is open source under the MIT license, so you can host your own copy.",
   },
 ];
 
 export default function NotesPage() {
   return (
-    <>
+    <main className="w-full">
       <NotesClient />
       <ToolGuide
         appName="ProtectedShare Secure Notes"
@@ -163,6 +163,6 @@ export default function NotesPage() {
           { href: "/vs/onetimesecret", title: "ProtectedShare vs OneTimeSecret", body: "Two ways to send a one-time secret." },
         ]}
       />
-    </>
+    </main>
   );
 }

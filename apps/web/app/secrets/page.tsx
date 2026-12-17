@@ -61,7 +61,7 @@ const FAQ: FaqItem[] = [
 
 export default function SecretsPage() {
   return (
-    <>
+    <main className="w-full">
       <SecretsClient />
       <ToolGuide
         appName="ProtectedShare EnvShare"
@@ -155,6 +155,6 @@ export default function SecretsPage() {
           { href: "/vs/envshare", title: "ProtectedShare vs EnvShare", body: "Two ways to share .env files, compared." },
         ]}
       />
-    </>
+    </main>
   );
 }

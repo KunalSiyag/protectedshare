@@ -51,6 +51,28 @@ export function ReaderMessage({
   );
 }
 
+/**
+ * Focus for a share the reader opens by hand. The Open button (or the password form) goes away when
+ * the share opens, which would drop focus to <body>; this moves it to the page title instead, as the
+ * composer does with "Sealed. Your link is ready." Call `track` from the open handlers. A note that
+ * opens by itself on load leaves focus alone, so the first Tab still reaches the skip link.
+ */
+export function useOpenedFocus(opened: boolean) {
+  const titleRef = useRef<HTMLHeadingElement>(null);
+  const requested = useRef(false);
+  useEffect(() => {
+    if (!opened || !requested.current) return;
+    requested.current = false;
+    titleRef.current?.focus();
+  }, [opened]);
+  return {
+    titleRef,
+    track: () => {
+      requested.current = true;
+    },
+  };
+}
+
 export function ReaderLoading({ label }: { label: string }) {
   return (
     <Panel aria-busy="true">
