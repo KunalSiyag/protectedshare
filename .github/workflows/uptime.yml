@@ -8,7 +8,7 @@ name: Uptime
 # workflow from the Actions tab if that happens.
 on:
   schedule:
-    - cron: "7,22,37,52 * * * *"
+    - cron: "3,18,33,48 * * * *"
   workflow_dispatch:
   pull_request:
     paths:
