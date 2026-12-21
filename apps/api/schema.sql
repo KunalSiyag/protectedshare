@@ -242,3 +242,20 @@ CREATE TABLE IF NOT EXISTS r2_ops_daily (
   class_a INTEGER NOT NULL DEFAULT 0, -- writes: put, list
   class_b INTEGER NOT NULL DEFAULT 0  -- reads: get
 );
+
+-- Operator email budget (src/lib/email-budget.ts): operator emails per UTC day, counted before each
+-- send, sent or not (no ids, no content; purged after 90 days), and the ones held back or failed since
+-- the last email that went out, which the next one mentions.
+CREATE TABLE IF NOT EXISTS email_daily (
+  day TEXT PRIMARY KEY,                       -- YYYY-MM-DD (UTC): Resend's daily quota resets at 00:00 UTC
+  sent INTEGER NOT NULL DEFAULT 0,            -- every kind: abuse reports, contact messages, the summary
+  inquiry_hour INTEGER,                       -- the UTC hour (0-23) inquiry_hour_sent counts
+  inquiry_hour_sent INTEGER NOT NULL DEFAULT 0, -- contact-form emails in that hour
+  summary_sent INTEGER NOT NULL DEFAULT 0     -- 1 once the day's waiting summary went out
+);
+
+CREATE TABLE IF NOT EXISTS email_waiting (
+  kind TEXT PRIMARY KEY,                      -- report | inquiry
+  count INTEGER NOT NULL DEFAULT 0,
+  since INTEGER NOT NULL                      -- epoch seconds: when the oldest of them arrived
+);

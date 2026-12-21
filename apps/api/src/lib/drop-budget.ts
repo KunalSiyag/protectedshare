@@ -1,4 +1,4 @@
-import type { Bindings } from "./env";
+import { type Bindings, positiveSetting } from "./env";
 import { utcDay } from "./usage";
 
 /**
@@ -35,19 +35,11 @@ export type R2OpClass = "class_a" | "class_b";
 
 export type DropBudget = { storageBytes: number; classADaily: number; classBDaily: number };
 
-function positive(name: string, value: unknown, fallback: number): number {
-  if (value === undefined || value === null || value === "") return fallback;
-  const parsed = typeof value === "number" ? value : Number(String(value).trim());
-  if (Number.isFinite(parsed) && parsed > 0) return parsed;
-  console.warn(`${name} must be a number above 0; using the default (${fallback}).`);
-  return fallback;
-}
-
 export function dropBudget(env: Bindings): DropBudget {
   return {
-    storageBytes: Math.floor(positive("DROP_STORAGE_LIMIT_GB", env.DROP_STORAGE_LIMIT_GB, DEFAULT_DROP_STORAGE_LIMIT_GB) * GB),
-    classADaily: Math.floor(positive("R2_CLASS_A_DAILY_LIMIT", env.R2_CLASS_A_DAILY_LIMIT, DEFAULT_R2_CLASS_A_DAILY_LIMIT)),
-    classBDaily: Math.floor(positive("R2_CLASS_B_DAILY_LIMIT", env.R2_CLASS_B_DAILY_LIMIT, DEFAULT_R2_CLASS_B_DAILY_LIMIT)),
+    storageBytes: Math.floor(positiveSetting("DROP_STORAGE_LIMIT_GB", env.DROP_STORAGE_LIMIT_GB, DEFAULT_DROP_STORAGE_LIMIT_GB) * GB),
+    classADaily: Math.floor(positiveSetting("R2_CLASS_A_DAILY_LIMIT", env.R2_CLASS_A_DAILY_LIMIT, DEFAULT_R2_CLASS_A_DAILY_LIMIT)),
+    classBDaily: Math.floor(positiveSetting("R2_CLASS_B_DAILY_LIMIT", env.R2_CLASS_B_DAILY_LIMIT, DEFAULT_R2_CLASS_B_DAILY_LIMIT)),
   };
 }
 

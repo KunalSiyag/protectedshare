@@ -99,7 +99,7 @@ export async function createFloodGuard(c: AppContext): Promise<Response | null> 
 
 /**
  * Contact-form messages per client IP (RL_INQUIRY). Each one can email the operator, so this is
- * far tighter than the create guard; POST /api/inquiries also caps the emails globally.
+ * far tighter than the create guard; the daily email budget (lib/email-budget.ts) caps the emails.
  */
 export async function inquiryLimit(c: AppContext): Promise<Response | null> {
   const bucket = clientIpBucket(c);

@@ -135,7 +135,7 @@ export default function SelfHostPage() {
             <Step n={2} title="Apply the schema">
               <p>
                 A new database takes the full schema in one go. <code className={code}>schema.sql</code> already includes
-                everything from migrations 0001 to 0009.
+                everything from migrations 0001 to 0010.
               </p>
               <CodeBlock code="npx wrangler d1 execute protectedshare --remote --file=schema.sql" label="New database" />
               <p>
@@ -143,15 +143,16 @@ export default function SelfHostPage() {
                 <code className={code}>0005_v2.sql</code> (receipts, file drops, secret requests, chat rooms),{" "}
                 <code className={code}>0006_security.sql</code> (download sessions, the request respond hash),{" "}
                 <code className={code}>0007_r2_limits_stats_reports.sql</code> (usage counts, abuse reports, lockouts,
-                chunk sizes), <code className={code}>0008_push.sql</code> (read notifications) and{" "}
-                <code className={code}>0009_drop_budget.sql</code> (the file-drop spending guard). If one reports a
+                chunk sizes), <code className={code}>0008_push.sql</code> (read notifications),{" "}
+                <code className={code}>0009_drop_budget.sql</code> (the file-drop spending guard) and{" "}
+                <code className={code}>0010_email_budget.sql</code> (the email budget). If one reports a
                 duplicate column, that column is already there and you can move on. The Worker also creates missing
                 tables and columns on first use.
               </p>
               <CodeBlock
-                code={`npx wrangler d1 execute protectedshare --remote --file=migrations/0007_r2_limits_stats_reports.sql
-npx wrangler d1 execute protectedshare --remote --file=migrations/0008_push.sql
-npx wrangler d1 execute protectedshare --remote --file=migrations/0009_drop_budget.sql`}
+                code={`npx wrangler d1 execute protectedshare --remote --file=migrations/0008_push.sql
+npx wrangler d1 execute protectedshare --remote --file=migrations/0009_drop_budget.sql
+npx wrangler d1 execute protectedshare --remote --file=migrations/0010_email_budget.sql`}
                 label="Existing database, newest migrations"
               />
             </Step>
@@ -159,8 +160,8 @@ npx wrangler d1 execute protectedshare --remote --file=migrations/0009_drop_budg
             <Step n={3} title="Deploy the Worker">
               <p>
                 <code className={code}>wrangler.toml</code> already declares the cleanup cron (
-                <code className={code}>*/30 * * * *</code>), Workers observability logs, the R2 binding and six rate
-                limiters. Each limiter&apos;s <code className={code}>namespace_id</code> (71001 to 71006) must be unique
+                <code className={code}>*/30 * * * *</code>), Workers observability logs, the R2 binding and seven rate
+                limiters. Each limiter&apos;s <code className={code}>namespace_id</code> (71001 to 71007) must be unique
                 within your Cloudflare account, so change any that clash. Delete a{" "}
                 <code className={code}>[[ratelimits]]</code> block to skip that check.
               </p>
@@ -175,8 +176,8 @@ npx wrangler d1 execute protectedshare --remote --file=migrations/0009_drop_budg
               </p>
               <p>
                 Optional Worker secrets: <code className={code}>RESEND_API_KEY</code> emails contact-form messages and
-                abuse reports (without it they&apos;re only saved in D1), and <code className={code}>ADMIN_TOKEN</code>,
-                at least 32 characters, turns on <code className={code}>DELETE /api/admin/:kind/:id</code> for takedowns.
+                abuse reports, up to the daily email limit below (without it they&apos;re only saved in D1), and{" "}
+                <code className={code}>ADMIN_TOKEN</code>, at least 32 characters, turns on <code className={code}>DELETE /api/admin/:kind/:id</code> for takedowns.
                 The emails go to <code className={code}>NOTIFY_EMAIL_TO</code> (default admin@protectedshare.me) from{" "}
                 <code className={code}>NOTIFY_EMAIL_DOMAIN</code> (default protectedshare.me), which must be a domain
                 your Resend account has verified. Those two aren&apos;t secret: set them under{" "}
@@ -328,14 +329,30 @@ docker run --rm -p 3000:3000 \\
                 ),
               },
               {
+                term: (
+                  <>
+                    <SettingName>EMAIL_DAILY_LIMIT</SettingName>, <SettingName>INQUIRY_EMAIL_HOURLY_LIMIT</SettingName>
+                  </>
+                ),
+                detail: (
+                  <>
+                    Worker variables in wrangler.toml (<code>[vars]</code>), optional. The email budget, counted in D1:
+                    at most 20 emails per UTC day (abuse reports, contact-form messages and one daily summary of what&apos;s
+                    waiting) and 5 contact-form emails per UTC hour. Contact-form emails stop at half the daily limit, so
+                    abuse reports always get through. Past a limit, messages are only stored in D1, and the next email says
+                    how many are waiting. Resend&apos;s free plan allows 100 emails a day for the whole account.
+                  </>
+                ),
+              },
+              {
                 term: "RL_AUTH … RL_CREATE",
                 detail: (
                   <>
                     Worker, in wrangler.toml (<code>[[ratelimits]]</code>), optional. Per minute: 10 wrong keys or
                     passwords per share, room or notepad (password-protected ones then lock for 10 minutes), 30 room
-                    joins and 120 messages per room, 10 answers per request, 5 reports per link (report emails: 5 a
-                    minute per Cloudflare location), and 600 creates per client IP (IPv6 by /64). Namespace ids must be
-                    unique in your account. A missing block skips that check.
+                    joins and 120 messages per room, 10 answers per request, 5 reports per link, 5 contact-form
+                    messages and 600 creates per client IP (IPv6 by /64). Namespace ids must be unique in your account.
+                    A missing block skips that check.
                   </>
                 ),
               },

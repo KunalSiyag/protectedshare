@@ -30,7 +30,8 @@ import { chatRoutes } from "./routes/chat";
 import { statsRoutes } from "./routes/stats";
 import { reportsRoutes } from "./routes/reports";
 import { notifyRoutes, purgeClosedWatchers } from "./routes/notify";
-import { createFloodGuard, inquiryLimit, verifyProofWithLock, withinLimit } from "./lib/limits";
+import { createFloodGuard, inquiryLimit, verifyProofWithLock } from "./lib/limits";
+import { sendWaitingSummary } from "./lib/email-budget";
 
 const app = new Hono<AppEnv>();
 
@@ -513,11 +514,10 @@ app.post("/api/inquiries", async (c) => {
     return jsonError("Failed to save inquiry.", "DATABASE_ERROR", 500);
   }
 
-  // Every message is stored; email is capped so a flood of messages can't flood the inbox or use up
-  // the Resend quota that abuse reports share. A failed send is logged and never fails the request.
-  if (c.env.RESEND_API_KEY && (await withinLimit(c.env, "RL_INQUIRY", "inquiry-email"))) {
-    await emailInquiry(c.env, { id, name, email, company, message });
-  }
+  // Every message is stored. The email goes out within the daily email budget (lib/email-budget.ts),
+  // so a flood can't flood the inbox or use up the Resend quota that abuse reports and other apps share.
+  // A held-back or failed email is counted as waiting and never fails the request.
+  await emailInquiry(c.env, { id, name, email, company, message });
 
   return c.json({ success: true, id }, 201);
 });
@@ -525,6 +525,7 @@ app.post("/api/inquiries", async (c) => {
 const scheduled: ExportedHandlerScheduledHandler<Bindings> = async (_event, env) => {
   await runScheduledPurge(env);
   await purgeClosedWatchers(env.DB);
+  await sendWaitingSummary(env);
 };
 
 export default {
