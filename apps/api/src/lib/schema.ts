@@ -1,7 +1,7 @@
 /**
  * Self-healing schema. Mirrors schema.sql + migrations/0005_v2.sql, 0006_security.sql,
- * 0007_r2_limits_stats_reports.sql, 0008_push.sql and 0009_drop_budget.sql so a Worker
- * pointed at an older D1 database upgrades it on first use. Runs once per isolate.
+ * 0007_r2_limits_stats_reports.sql, 0008_push.sql, 0009_drop_budget.sql and 0010_email_budget.sql
+ * so a Worker pointed at an older D1 database upgrades it on first use. Runs once per isolate.
  */
 
 const CREATE_STATEMENTS = [
@@ -177,6 +177,19 @@ const CREATE_STATEMENTS = [
     BEGIN
       DELETE FROM share_watchers WHERE kind = OLD.kind AND id = OLD.id;
     END`,
+  // 0010: the operator email budget (lib/email-budget.ts).
+  `CREATE TABLE IF NOT EXISTS email_daily (
+    day TEXT PRIMARY KEY,
+    sent INTEGER NOT NULL DEFAULT 0,
+    inquiry_hour INTEGER,
+    inquiry_hour_sent INTEGER NOT NULL DEFAULT 0,
+    summary_sent INTEGER NOT NULL DEFAULT 0
+  )`,
+  `CREATE TABLE IF NOT EXISTS email_waiting (
+    kind TEXT PRIMARY KEY,
+    count INTEGER NOT NULL DEFAULT 0,
+    since INTEGER NOT NULL
+  )`,
 ];
 
 /** Columns added after a table's first release. `ALTER ... ADD COLUMN` fails harmlessly when present. */

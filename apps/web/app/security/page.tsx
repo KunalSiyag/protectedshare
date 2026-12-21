@@ -453,7 +453,8 @@ inboxToken  = HKDF-SHA256(SHA-256(priv), zero salt, info = "ps/v2/inbox")`}
                 ["Joining a chat room", "Room", "30"],
                 ["Answers to a secret request", "Request (only the first is accepted)", "10"],
                 ["Chat messages", "Room", "120"],
-                ["Abuse reports", "Reported link. Report emails to us are capped at 5 a minute per Cloudflare location.", "5"],
+                ["Abuse reports", "Reported link", "5"],
+                ["Contact-form messages", "Client IP address, IPv6 grouped by /64", "5"],
                 ["Creating notes, secrets, drops, requests and notepads; reports; contact messages", "Client IP address, IPv6 grouped by /64", "600"],
               ]}
             />
@@ -525,7 +526,7 @@ inboxToken  = HKDF-SHA256(SHA-256(priv), zero salt, info = "ps/v2/inbox")`}
                 ["Reporting", <>Pages that open a note, secret, file drop or request send <C>POST /api/reports</C> with the link&apos;s kind and id, taken from the page route and never from the address bar, a reason, optional details (up to 500 characters) and an optional email.</>],
                 ["No keys", <>Text containing a link key (<C>#k=</C>, <C>#p=</C>) is refused before anything is stored, by the form and again by the server.</>],
                 ["Stored", <><C>abuse_reports</C>: kind, id, reason, details, contact email and time. No IP address. Deleted after 180 days.</>],
-                ["Email", <>When the operator sets <C>RESEND_API_KEY</C>, each report is emailed through Resend to the address in <C>NOTIFY_EMAIL_TO</C> (admin@protectedshare.me unless the operator sets another), with every field HTML-escaped. Every report is stored either way.</>],
+                ["Email", <>When the operator sets <C>RESEND_API_KEY</C>, each report is emailed through Resend to the address in <C>NOTIFY_EMAIL_TO</C> (admin@protectedshare.me unless the operator sets another), with every field HTML-escaped. Emails stop at a daily limit (<C>EMAIL_DAILY_LIMIT</C>, 20 by default), where reports go ahead of contact-form messages; past it the next email says how many more are waiting. Every report is stored either way.</>],
                 ["Takedown", <><C>DELETE /api/admin/:kind/:id</C> with an <C>X-Admin-Token</C> header, compared in constant time with a Worker secret of at least 32 characters. Without that secret the route answers 404. It deletes the content and any R2 chunks, and marks an active receipt revoked, which also ends its notifications.</>],
               ]}
             />

@@ -1,7 +1,8 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { type Api, type ResendStub, jsonInit, startApi, startOfRateWindow, stubResend, waitForLog } from "./helpers";
+import { type Api, type ResendStub, jsonInit, startApi, startOfHourWindow, startOfRateWindow, stubResend, waitForLog } from "./helpers";
 
 const RATE_LIMIT = 5; // RL_INQUIRY in wrangler.toml
+const HOURLY_EMAIL_LIMIT = 5; // INQUIRY_EMAIL_HOURLY_LIMIT in wrangler.toml
 
 function inquiry(overrides: Record<string, unknown> = {}) {
   return { name: "Test Person", email: "person@example.com", company: "Example", message: "Hello there.", ...overrides };
@@ -78,13 +79,13 @@ describe("contact form (/api/inquiries)", () => {
   });
 
   it("stores messages past the global email cap without emailing them", async () => {
-    await startOfRateWindow();
-    const total = RATE_LIMIT + 2;
+    await startOfHourWindow();
+    const total = HOURLY_EMAIL_LIMIT + 2;
     for (let i = 0; i < total; i++) {
       expect((await api.call("/api/inquiries", jsonInit(inquiry(), { ip: `192.0.2.${i + 10}` }))).status).toBe(201);
     }
     expect(await storedCount(api)).toBe(total);
-    expect(resend.calls).toHaveLength(RATE_LIMIT);
+    expect(resend.calls).toHaveLength(HOURLY_EMAIL_LIMIT);
   });
 
   it("logs a failed send without the message, and still answers 201", async () => {

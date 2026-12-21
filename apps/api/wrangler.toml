@@ -49,6 +49,15 @@ bucket_name = "protectedshare-drops"
 DROP_STORAGE_LIMIT_GB = 9
 R2_CLASS_A_DAILY_LIMIT = 30000
 R2_CLASS_B_DAILY_LIMIT = 300000
+# Email budget (src/lib/email-budget.ts). Resend's free plan allows 100 emails a UTC day and 3,000 a
+# month for the whole account, and the hosted account also sends for other apps. So the API sends at
+# most EMAIL_DAILY_LIMIT operator emails (abuse reports, contact messages, one summary) per UTC day,
+# counted in D1: at most 620 a month at 20. Contact messages stop once half of the day's budget is used,
+# so the other half is always there for abuse reports, and at most INQUIRY_EMAIL_HOURLY_LIMIT of them
+# go out per UTC hour, site-wide. Past a cap the message is only stored in D1, and the next email that
+# goes out says how many are waiting. Without these lines the same defaults apply.
+EMAIL_DAILY_LIMIT = 20
+INQUIRY_EMAIL_HOURLY_LIMIT = 5
 
 # Rate limits (Workers Rate Limiting binding). Counted per Cloudflare location and eventually
 # consistent. Each namespace_id must be unique within the Cloudflare account. Every limiter is
@@ -80,7 +89,7 @@ name = "RL_CHAT_POST"
 namespace_id = "71004"
 simple = { limit = 120, period = 60 }
 
-# Abuse reports per reported share (also caps report emails to the admin).
+# Abuse reports per reported share. Report emails count against the daily email budget ([vars]).
 [[ratelimits]]
 name = "RL_REPORT"
 namespace_id = "71005"
@@ -100,10 +109,8 @@ namespace_id = "71006"
 simple = { limit = 600, period = 60 }
 
 # Contact-form messages (POST /api/inquiries) per client IP, IPv6 grouped by /64. Every message is
-# stored, and each can email the operator, so the same limit keyed site-wide also caps those emails
-# (5 a minute per Cloudflare location; past it messages are stored without an email), the way
-# RL_REPORT caps report emails. Behind a relay or the built-in /api proxy the per-IP count is shared
-# by everyone on that address, like RL_CREATE.
+# stored; its email counts against the daily email budget ([vars]). Behind a relay or the built-in
+# /api proxy the per-IP count is shared by everyone on that address, like RL_CREATE.
 [[ratelimits]]
 name = "RL_INQUIRY"
 namespace_id = "71007"

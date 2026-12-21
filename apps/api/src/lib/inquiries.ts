@@ -1,4 +1,5 @@
-import { notifyEmail, sendOperatorEmail, type Bindings } from "./env";
+import { sendOperatorEmail } from "./email-budget";
+import { notifyEmail, type Bindings } from "./env";
 
 const HTML_ESCAPES: Record<string, string> = {
   "&": "&amp;",
@@ -35,9 +36,9 @@ export function isValidEmail(value: string): boolean {
 export type Inquiry = { id: string; name: string; email: string; company: string; message: string };
 
 /**
- * Emails a stored contact-form message to the operator through Resend. Never throws: a failed send
- * is logged with the inquiry id and Resend's status or error type, never the message itself, and the
- * message stays in D1 (inquiries) either way.
+ * Emails a stored contact-form message to the operator through Resend, within the daily email budget
+ * (lib/email-budget.ts). Never throws: a failed send is logged with the inquiry id and Resend's status
+ * or error type, never the message itself, and the message stays in D1 (inquiries) either way.
  */
 export async function emailInquiry(env: Bindings, inquiry: Inquiry): Promise<void> {
   if (!env.RESEND_API_KEY) return;
@@ -56,6 +57,7 @@ export async function emailInquiry(env: Bindings, inquiry: Inquiry): Promise<voi
   `;
   await sendOperatorEmail(
     env,
+    "inquiry",
     { ...notifyEmail(env, "deals", "ProtectedShare Deals"), subject: `New Enterprise Deal Inquiry from ${singleLine(name)}`, html },
     `inquiry ${id}`,
   );

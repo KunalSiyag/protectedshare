@@ -8,10 +8,11 @@ import {
   type CreateReportResponse,
   type ShareKind,
 } from "@protectedshare/contracts";
-import { type AppEnv, type Bindings, createId, isValidId, jsonError, notifyEmail, nowEpochSeconds, readJsonBody, sendOperatorEmail } from "../lib/env";
+import { type AppEnv, type Bindings, createId, isValidId, jsonError, notifyEmail, nowEpochSeconds, readJsonBody } from "../lib/env";
 import { deleteDropObjects } from "../lib/drop-storage";
+import { sendOperatorEmail } from "../lib/email-budget";
 import { escapeHtml, singleLine } from "../lib/inquiries";
-import { createFloodGuard, limit, withinLimit } from "../lib/limits";
+import { createFloodGuard, limit } from "../lib/limits";
 import { hashToken, timingSafeEqual } from "../lib/tokens";
 import { inBackground } from "../lib/usage";
 import { deleteShareContent } from "./manage";
@@ -49,6 +50,7 @@ async function emailReport(env: Bindings, report: CreateReportRequest & { report
   `;
   await sendOperatorEmail(
     env,
+    "report",
     { ...notifyEmail(env, "reports", "ProtectedShare Reports"), subject: singleLine(`Abuse report (${reason}): ${kind} ${id}`), html },
     `abuse report ${reportId}`,
   );
@@ -97,12 +99,16 @@ reportsRoutes.post("/api/reports", async (c) => {
     return jsonError("Couldn't save the report. Try again in a moment.", "DATABASE_ERROR", 500);
   }
 
-  // Every report is stored; email is capped so a flood of reports can't flood the inbox.
-  if (c.env.RESEND_API_KEY && (await withinLimit(c.env, "RL_REPORT", "report-email"))) {
+  // Every report is stored; the email goes out within the daily email budget (lib/email-budget.ts),
+  // where reports come before contact messages.
+  if (c.env.RESEND_API_KEY) {
     const live = await db.prepare(`SELECT 1 AS live FROM ${CONTENT_TABLE[report.kind]} WHERE id = ?`)
       .bind(report.id)
       .first<{ live: number }>()
-      .catch(() => null);
+      .catch((error: unknown) => {
+        console.error(`Couldn't check whether the share in abuse report ${reportId} is still stored:`, error);
+        return null;
+      });
     inBackground(c, emailReport(c.env, { ...report, reportId, live: !!live }));
   }
 

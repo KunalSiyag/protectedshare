@@ -78,6 +78,15 @@ export async function startOfRateWindow(minRemainingMs = 5_000): Promise<void> {
   if (remaining < minRemainingMs) await new Promise((resolve) => setTimeout(resolve, remaining + 250));
 }
 
+/**
+ * The email budget counts per UTC hour and day (lib/email-budget.ts). A test that counts emails over
+ * several requests waits out the end of the current hour first, so its counts can't reset halfway.
+ */
+export async function startOfHourWindow(minRemainingMs = 15_000): Promise<void> {
+  const remaining = 3_600_000 - (Date.now() % 3_600_000);
+  if (remaining < minRemainingMs) await new Promise((resolve) => setTimeout(resolve, remaining + 250));
+}
+
 export type ResendStub = { calls: Array<{ url: string; body: string }>; restore(): void };
 
 /** Answers the Worker's calls to Resend with `status` and passes every other fetch through. */

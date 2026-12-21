@@ -19,6 +19,10 @@ export type Bindings = {
   R2_CLASS_A_DAILY_LIMIT?: string | number;
   /** R2 reads (Class B) allowed per UTC day. Default 300,000. */
   R2_CLASS_B_DAILY_LIMIT?: string | number;
+  /** Operator emails (abuse reports, contact messages) per UTC day (lib/email-budget.ts). Default 20. */
+  EMAIL_DAILY_LIMIT?: string | number;
+  /** Contact-form emails per UTC hour, site-wide. Default 5. */
+  INQUIRY_EMAIL_HOURLY_LIMIT?: string | number;
 } & RateLimitBindings;
 
 /** Recipient and sender addresses for operator emails (contact form, abuse reports). */
@@ -27,26 +31,13 @@ export function notifyEmail(env: Bindings, sender: string, senderName: string): 
   return { from: `${senderName} <${sender}@${domain}>`, to: env.NOTIFY_EMAIL_TO?.trim() || "admin@protectedshare.me" };
 }
 
-/**
- * Sends one operator email through Resend. Never throws: a refusal or a network failure is logged with
- * `about` (an id, never the content) and Resend's status and error type.
- */
-export async function sendOperatorEmail(env: Bindings, email: Record<string, unknown>, about: string): Promise<void> {
-  if (!env.RESEND_API_KEY) return;
-  try {
-    const response = await fetch("https://api.resend.com/emails", {
-      method: "POST",
-      headers: { "Content-Type": "application/json", Authorization: `Bearer ${env.RESEND_API_KEY}` },
-      body: JSON.stringify(email),
-    });
-    if (!response.ok) {
-      const detail = (await response.json().catch(() => null)) as { name?: unknown } | null;
-      const kind = typeof detail?.name === "string" ? detail.name.slice(0, 64) : "unknown";
-      console.error(`Resend refused the email for ${about}: HTTP ${response.status} (${kind}).`);
-    }
-  } catch (error) {
-    console.error(`Couldn't reach Resend to email ${about}:`, error instanceof Error ? error.name : "unknown error");
-  }
+/** A numeric setting from wrangler.toml [vars]: `fallback` when unset, or (with a warning) when not above 0. */
+export function positiveSetting(name: string, value: unknown, fallback: number): number {
+  if (value === undefined || value === null || value === "") return fallback;
+  const parsed = typeof value === "number" ? value : Number(String(value).trim());
+  if (Number.isFinite(parsed) && parsed > 0) return parsed;
+  console.warn(`${name} must be a number above 0; using the default (${fallback}).`);
+  return fallback;
 }
 
 export type AppEnv = { Bindings: Bindings };
