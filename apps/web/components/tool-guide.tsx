@@ -27,6 +27,8 @@ export type ToolGuideProps = {
   /** Plain-text answers: the same items feed the visible FAQ and the FAQPage JSON-LD. */
   faq: { title: string; items: readonly FaqItem[] };
   related: readonly ToolGuideLink[];
+  /** Extra sections, placed after the use cases. */
+  children?: ReactNode;
   /**
    * Give sections ids (#how-it-works, #faq…) for deep links. Off on /chat, where any bare
    * #fragment is read as a room ID, so a link like /chat#faq would prefill "faq" as an invite.
@@ -107,6 +109,7 @@ export default function ToolGuide({
   limits,
   faq,
   related,
+  children,
   anchors = true,
   className,
 }: ToolGuideProps) {
@@ -148,6 +151,8 @@ export default function ToolGuide({
           <PointList items={[...uses.items]} />
         </Deferred>
       </ContentSection>
+
+      {children}
 
       <ContentSection id={id("limits")} eyebrow="Limits and storage" title={limits.title}>
         <Deferred>

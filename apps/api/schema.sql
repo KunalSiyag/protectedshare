@@ -171,8 +171,8 @@ CREATE TABLE IF NOT EXISTS usage_daily (
 -- Abuse reports from recipients (POST /api/reports). Never holds a link key. Purged after 180 days.
 CREATE TABLE IF NOT EXISTS abuse_reports (
   id TEXT PRIMARY KEY,
-  kind TEXT NOT NULL,               -- note | secret | drop | request
-  target_id TEXT NOT NULL,
+  kind TEXT NOT NULL,               -- note | secret | drop | request | chat
+  target_id TEXT NOT NULL,          -- share id, or a chat room's id
   reason TEXT NOT NULL,             -- malware | phishing | illegal | spam | other
   details TEXT,                     -- up to 500 characters
   contact TEXT,                     -- optional email

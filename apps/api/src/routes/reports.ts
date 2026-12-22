@@ -1,11 +1,12 @@
 import { Hono } from "hono";
 import {
   CreateReportRequestSchema,
-  ShareKindSchema,
+  ReportKindSchema,
   containsLinkKey,
   type AdminTakedownResponse,
   type CreateReportRequest,
   type CreateReportResponse,
+  type ReportKind,
   type ShareKind,
 } from "@protectedshare/contracts";
 import { type AppEnv, type Bindings, createId, isValidId, jsonError, notifyEmail, nowEpochSeconds, readJsonBody } from "../lib/env";
@@ -15,6 +16,7 @@ import { escapeHtml, singleLine } from "../lib/inquiries";
 import { createFloodGuard, limit } from "../lib/limits";
 import { hashToken, timingSafeEqual } from "../lib/tokens";
 import { inBackground } from "../lib/usage";
+import { burnRoom, isValidRoomId } from "./chat";
 import { deleteShareContent } from "./manage";
 
 export const reportsRoutes = new Hono<AppEnv>();
@@ -25,6 +27,14 @@ const MIN_ADMIN_TOKEN_CHARS = 32;
 const CONTENT_TABLE: Record<ShareKind, string> = { note: "notes", secret: "secrets", drop: "drops", request: "requests" };
 const PAGE_PATH: Record<ShareKind, string> = { note: "/notes", secret: "/secrets", drop: "/files", request: "/request" };
 
+/** Whether the reported share, or the reported room's claim or messages, is still in D1. */
+async function stillStored(db: D1Database, kind: ReportKind, id: string): Promise<boolean> {
+  const query = kind === "chat"
+    ? "SELECT 1 AS live FROM chat_rooms WHERE room_id = ?1 UNION ALL SELECT 1 AS live FROM chat_messages WHERE room_id = ?1 LIMIT 1"
+    : `SELECT 1 AS live FROM ${CONTENT_TABLE[kind]} WHERE id = ?1`;
+  return !!(await db.prepare(query).bind(id).first<{ live: number }>());
+}
+
 function optionalText(value: unknown): unknown {
   if (typeof value !== "string") return value;
   const trimmed = value.trim();
@@ -34,17 +44,21 @@ function optionalText(value: unknown): unknown {
 async function emailReport(env: Bindings, report: CreateReportRequest & { reportId: string; live: boolean }): Promise<void> {
   if (!env.RESEND_API_KEY) return;
   const { kind, id, reason, details, contact, reportId, live } = report;
+  const target = kind === "chat"
+    ? `<strong>Room:</strong> chat <code>${escapeHtml(id)}</code> (rooms open only from their invite link, which holds the key)`
+    : `<strong>Share:</strong> ${escapeHtml(kind)} <code>${escapeHtml(id)}</code> (page ${escapeHtml(PAGE_PATH[kind])}/${escapeHtml(id)})`;
+  const gone = kind === "chat" ? "no (burned, or idle and forgotten)" : "no (already opened, expired, or revoked)";
   const html = `
     <h2>Abuse report</h2>
-    <p><strong>Share:</strong> ${escapeHtml(kind)} <code>${escapeHtml(id)}</code> (page ${escapeHtml(PAGE_PATH[kind])}/${escapeHtml(id)})</p>
+    <p>${target}</p>
     <p><strong>Reason:</strong> ${escapeHtml(reason)}</p>
-    <p><strong>Still on the server:</strong> ${live ? "yes" : "no (already opened, expired, or revoked)"}</p>
+    <p><strong>Still on the server:</strong> ${live ? "yes" : gone}</p>
     <p><strong>Contact:</strong> ${escapeHtml(contact ?? "Not provided")}</p>
     <p><strong>Details:</strong></p>
     <blockquote style="background: #f4f4f5; border-left: 4px solid #a1a1aa; padding: 10px; margin: 10px 0;">
       ${details ? escapeHtml(details).replace(/\n/g, "<br>") : "None"}
     </blockquote>
-    <p>Take it down: <code>DELETE /api/admin/${escapeHtml(kind)}/${escapeHtml(id)}</code> with header <code>X-Admin-Token</code>.</p>
+    <p>Take it down: <code>DELETE /api/admin/${escapeHtml(kind)}/${escapeHtml(id)}</code> with header <code>X-Admin-Token</code>${kind === "chat" ? " (burns the room for everyone in it)" : ""}.</p>
     <hr />
     <p style="font-size: 11px; color: #71717a;">Stored in D1 (abuse_reports) with ID: <strong>${escapeHtml(reportId)}</strong></p>
   `;
@@ -57,8 +71,9 @@ async function emailReport(env: Bindings, report: CreateReportRequest & { report
 }
 
 /**
- * POST /api/reports: a recipient flags a share. Identified by kind + id only; a report that
- * carries a link key (#k=, #p=) is refused so a key never reaches our database or inbox.
+ * POST /api/reports: a recipient flags a share, or someone in a chat room flags the room. Identified
+ * by kind + id only; a report that carries a link key (#k=, #p=) is refused so a key never reaches
+ * our database or inbox.
  */
 reportsRoutes.post("/api/reports", async (c) => {
   const db = c.env.DB;
@@ -82,7 +97,12 @@ reportsRoutes.post("/api/reports", async (c) => {
   }
   const report = parsed.data;
 
-  const limited = await limit(c, "RL_REPORT", `report:${report.kind}:${report.id}`, "This link was just reported. Thank you, one report is enough.");
+  const limited = await limit(
+    c,
+    "RL_REPORT",
+    `report:${report.kind}:${report.id}`,
+    `This ${report.kind === "chat" ? "room" : "link"} was just reported. Thank you, one report is enough.`,
+  );
   if (limited) return limited;
 
   const reportId = createId(16);
@@ -102,14 +122,11 @@ reportsRoutes.post("/api/reports", async (c) => {
   // Every report is stored; the email goes out within the daily email budget (lib/email-budget.ts),
   // where reports come before contact messages.
   if (c.env.RESEND_API_KEY) {
-    const live = await db.prepare(`SELECT 1 AS live FROM ${CONTENT_TABLE[report.kind]} WHERE id = ?`)
-      .bind(report.id)
-      .first<{ live: number }>()
-      .catch((error: unknown) => {
-        console.error(`Couldn't check whether the share in abuse report ${reportId} is still stored:`, error);
-        return null;
-      });
-    inBackground(c, emailReport(c.env, { ...report, reportId, live: !!live }));
+    const live = await stillStored(db, report.kind, report.id).catch((error: unknown) => {
+      console.error(`Couldn't check whether the target of abuse report ${reportId} is still stored:`, error);
+      return false;
+    });
+    inBackground(c, emailReport(c.env, { ...report, reportId, live }));
   }
 
   const response: CreateReportResponse = { id: reportId, received: true };
@@ -125,7 +142,8 @@ async function sameSecret(presented: string, configured: string): Promise<boolea
 /**
  * DELETE /api/admin/:kind/:id (X-Admin-Token): takes a share down. Deletes the content and any
  * R2 objects, and marks an active receipt revoked so the sender sees it in "My links".
- * The route doesn't exist (404) unless the ADMIN_TOKEN secret is set.
+ * `chat` burns the room, as its burn button does. The route doesn't exist (404) unless the
+ * ADMIN_TOKEN secret is set.
  */
 reportsRoutes.delete("/api/admin/:kind/:id", async (c) => {
   const configured = c.env.ADMIN_TOKEN?.trim() ?? "";
@@ -138,10 +156,17 @@ reportsRoutes.delete("/api/admin/:kind/:id", async (c) => {
     return jsonError("Invalid admin token.", "INVALID_ADMIN_TOKEN", 401);
   }
 
-  const kind = ShareKindSchema.safeParse(c.req.param("kind"));
+  const kind = ReportKindSchema.safeParse(c.req.param("kind"));
   const id = c.req.param("id");
-  if (!kind.success || !isValidId(id)) {
-    return jsonError("Use /api/admin/<note|secret|drop|request>/<id>.", "INVALID_TARGET", 400);
+  if (!kind.success || !(kind.data === "chat" ? isValidRoomId(id) : isValidId(id))) {
+    return jsonError("Use /api/admin/<note|secret|drop|request|chat>/<id>.", "INVALID_TARGET", 400);
+  }
+
+  if (kind.data === "chat") {
+    const deleted = await burnRoom(c.env.DB, id, Date.now());
+    console.log(`Admin takedown: chat room ${id} burned (room or messages existed: ${deleted})`);
+    const response: AdminTakedownResponse = { kind: "chat", id, deleted, receiptRevoked: false };
+    return c.json(response);
   }
 
   const deleted = await deleteShareContent(c.env, kind.data, id, null);

@@ -59,7 +59,7 @@ const ROOM_AUTH_FAILED = () => jsonError("Wrong room key.", "INVALID_ROOM_AUTH",
 
 export const chatRoutes = new Hono<AppEnv>();
 
-function isValidRoomId(roomId: string | undefined): roomId is string {
+export function isValidRoomId(roomId: string | undefined): roomId is string {
   return !!roomId && roomId.length <= 128 && BASE64_URL_PATTERN.test(roomId);
 }
 
@@ -366,20 +366,29 @@ chatRoutes.delete("/api/chat/:roomId/messages/:messageId", async (c) => {
   return c.json(response);
 });
 
+/**
+ * Deletes every message, presence row and the room claim, and records the burn so open streams get
+ * a `burned` event. Used by the burn route and by an admin takedown. True if the room or any of its
+ * messages existed.
+ */
+export async function burnRoom(db: D1Database, roomId: string, now: number): Promise<boolean> {
+  const [messages, , room] = await db.batch([
+    db.prepare("DELETE FROM chat_messages WHERE room_id = ?").bind(roomId),
+    db.prepare("DELETE FROM chat_room_presence WHERE room_id = ?").bind(roomId),
+    db.prepare("DELETE FROM chat_rooms WHERE room_id = ?").bind(roomId),
+    db.prepare("DELETE FROM chat_deletions WHERE room_id = ?").bind(roomId),
+    db.prepare("INSERT INTO chat_deletions (room_id, message_id, deleted_at) VALUES (?, ?, ?)")
+      .bind(roomId, ROOM_BURN_MARKER, now),
+  ]);
+  return (messages.meta?.changes ?? 0) + (room.meta?.changes ?? 0) > 0;
+}
+
 /** Burn: deletes every message, presence row and the room claim. Streams get a `burned` event. */
 chatRoutes.delete("/api/chat/:roomId", async (c) => {
-  const db = c.env.DB;
   const auth = await authorizeRoom(c);
   if (!auth.ok) return auth.response;
   const now = Date.now();
-  await db.batch([
-    db.prepare("DELETE FROM chat_messages WHERE room_id = ?").bind(auth.roomId),
-    db.prepare("DELETE FROM chat_room_presence WHERE room_id = ?").bind(auth.roomId),
-    db.prepare("DELETE FROM chat_rooms WHERE room_id = ?").bind(auth.roomId),
-    db.prepare("DELETE FROM chat_deletions WHERE room_id = ?").bind(auth.roomId),
-    db.prepare("INSERT INTO chat_deletions (room_id, message_id, deleted_at) VALUES (?, ?, ?)")
-      .bind(auth.roomId, ROOM_BURN_MARKER, now),
-  ]);
+  await burnRoom(c.env.DB, auth.roomId, now);
   const response: BurnChatRoomResponse = { roomId: auth.roomId, burnedAt: now };
   return c.json(response);
 });

@@ -51,11 +51,11 @@ export default function Lobby({ name, onNameChange, prefillRoomId, onStart, onJo
     event.preventDefault();
     setJoinError(null);
     if (!invite.trim()) {
-      setJoinError("Paste the invite link, or type the room ID.");
+      setJoinError("Paste the invite link, or type the room code.");
       return;
     }
     if (!parsed) {
-      setJoinError("That isn't a room link or ID. Room IDs use letters, numbers, - and _.");
+      setJoinError("That isn't a room link or code. Room codes use letters, numbers, - and _.");
       return;
     }
     if (parsed.kind === "key") onJoin({ roomId: parsed.roomId, key: parsed.key });
@@ -69,7 +69,7 @@ export default function Lobby({ name, onNameChange, prefillRoomId, onStart, onJo
       as="div"
       eyebrow="Talk"
       title="Encrypted chat room, no signup"
-      description="Open a private room, send the link, and talk. Messages are encrypted in your browser, so the server only relays ciphertext."
+      description="Open a private room for people you already know, send them the link, and talk. Messages are encrypted in your browser, so the server only relays ciphertext."
       meta={
         <>
           <StatusChip tone="seal">End-to-end encrypted</StatusChip>
@@ -90,6 +90,7 @@ export default function Lobby({ name, onNameChange, prefillRoomId, onStart, onJo
           />
           <ToolNotes
             items={[
+              "Rooms are invite-only, for people you already know. There are no public rooms and no matching with strangers.",
               "The room key lives after the # in the invite link. Browsers don't send that part to servers.",
               "Compare the 5 safety words with the other person to be sure you hold the same key.",
               "Messages are deleted from the server when everyone leaves, or when someone burns the room.",
@@ -104,7 +105,7 @@ export default function Lobby({ name, onNameChange, prefillRoomId, onStart, onJo
           <PanelHeader
             icon={<MessageSquarePlus aria-hidden="true" />}
             title="Start a room"
-            description="A new room with a random key. You'll get an invite link to send."
+            description="A new room with a random key. You'll get an invite link to send to people you know."
           />
           <PanelBody className="flex flex-col gap-5">
             <Field label="Your name" htmlFor="chat-name" optional hint="Shown to people in the room. Stored in this browser.">
@@ -146,11 +147,11 @@ export default function Lobby({ name, onNameChange, prefillRoomId, onStart, onJo
           <PanelHeader
             icon={<LogIn aria-hidden="true" />}
             title="Join a room"
-            description="Paste the invite link someone sent you. Older password rooms work too."
+            description="Paste the invite link someone sent you. Older password rooms open with their room code and password."
           />
           <form onSubmit={join} noValidate>
             <PanelBody className="flex flex-col gap-4">
-              <Field label="Invite link or room ID" htmlFor="chat-invite" error={!needsPassword ? joinError : undefined}>
+              <Field label="Invite link or room code" htmlFor="chat-invite" error={!needsPassword ? joinError : undefined}>
                 <Input
                   mono
                   value={invite}
@@ -164,7 +165,12 @@ export default function Lobby({ name, onNameChange, prefillRoomId, onStart, onJo
                 />
               </Field>
               {needsPassword ? (
-                <Field label="Room password" htmlFor="chat-password" error={joinError} hint="Ask the person who made the room.">
+                <Field
+                  label="Room password"
+                  htmlFor="chat-password"
+                  error={joinError}
+                  hint="Ask the person who made the room. A room started on this page has no password: use its full invite link."
+                >
                   <Input
                     type="password"
                     value={password}
