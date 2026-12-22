@@ -30,7 +30,7 @@ export default function TermsPage() {
         lead="Plain terms for a free tool. Use it lawfully, keep your own keys, and know that we can't recover what we can't read."
         meta={
           <>
-            <span>Last updated October 13, 2026</span>
+            <span>Last updated December 22, 2026</span>
             <MetaDot />
             <span>Applies to protectedshare.me</span>
           </>
@@ -44,6 +44,7 @@ export default function TermsPage() {
             service. The source code is MIT licensed; if you run your own copy, the license governs the code and you set
             your own terms.
           </p>
+          <p>You must be 18 or older to use protectedshare.me, including its chat rooms.</p>
         </Section>
 
         <Section id="service" title="What the service is">

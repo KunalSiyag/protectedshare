@@ -1,6 +1,6 @@
 /**
- * MINIMUM AGE FOR CHAT ROOMS: not decided yet. While this is null, /chat shows no age line. Set a
- * number (13, 16 or 18, say) and the "For people you already know" section on /chat says "Chat
- * rooms are for people aged N and over." The Terms (app/terms/page.tsx) should say the same.
+ * Minimum age for chat rooms, set on 22 Dec 2026. /chat's "For people you already know" section says "Chat rooms
+ * are for people aged 18 and over." The Terms (app/terms/page.tsx, "Using ProtectedShare") say you must be 18 or
+ * older: change both together. null hides the line on /chat.
  */
-export const CHAT_MINIMUM_AGE: number | null = null;
+export const CHAT_MINIMUM_AGE: number | null = 18;
