@@ -7,9 +7,12 @@ export type BlogPost = {
   title: string;
   description: string;
   category: string;
-  /** YYYY-MM-DD. */
+  /**
+   * YYYY-MM-DD, India time: the day the post first reached main, which is when it went live. Never earlier.
+   * `git log --first-parent main --reverse --format=%cs -G 'slug: "<slug>"' -- apps/web/lib/blog.ts` shows it.
+   */
   publishedAt: string;
-  /** YYYY-MM-DD. Bump only when the content changes materially. */
+  /** YYYY-MM-DD, India time. Bump only when the content changes materially, to the day that change reaches main. */
   updatedAt: string;
   /** Derived from the word count. */
   readingTime: string;
@@ -37,8 +40,8 @@ const POSTS: BlogPostSource[] = [
     description:
       "What happens between typing a note and someone reading it: where the key is made, what the server stores, and the limits worth knowing.",
     category: "Security Basics",
-    publishedAt: "2026-01-08",
-    updatedAt: "2026-10-11",
+    publishedAt: "2026-06-10",
+    updatedAt: "2026-10-14",
     related: [
       "client-side-encryption-vs-server-side-encryption",
       "why-aes-256-gcm-matters-for-browser-encryption",
@@ -89,8 +92,8 @@ That's a claim you can check. Read the source, watch the network requests in you
     description:
       "A developer routine for .env files: trim them, keep them out of git, send them through an expiring encrypted link, and rotate anything that leaks.",
     category: "Developer Security",
-    publishedAt: "2026-01-22",
-    updatedAt: "2026-10-11",
+    publishedAt: "2026-06-10",
+    updatedAt: "2026-10-14",
     related: [
       "how-to-send-api-keys-safely",
       "how-to-share-database-credentials-safely",
@@ -202,8 +205,8 @@ When you rotate, create the new value, deploy it, confirm the old one is no long
     description:
       "Why authenticated encryption matters for secret links, how AES-256-GCM is used in the browser, and the details that matter more than key length.",
     category: "Cryptography",
-    publishedAt: "2026-02-19",
-    updatedAt: "2026-10-11",
+    publishedAt: "2026-06-10",
+    updatedAt: "2026-10-14",
     related: [
       "how-zero-knowledge-encrypted-notes-work",
       "client-side-encryption-vs-server-side-encryption",
@@ -250,8 +253,8 @@ The exact construction, including what the server stores, is on the [security pa
     description:
       "Where encryption happens decides who can read your data. How in-transit, at-rest and client-side encryption differ, and when each one fits.",
     category: "Security Basics",
-    publishedAt: "2026-02-26",
-    updatedAt: "2026-10-11",
+    publishedAt: "2026-06-10",
+    updatedAt: "2026-10-14",
     related: [
       "how-zero-knowledge-encrypted-notes-work",
       "why-aes-256-gcm-matters-for-browser-encryption",
@@ -295,8 +298,8 @@ When a vendor says "encrypted," ask which of the three they mean, and who holds 
     description:
       "Scope the key, send it through an expiring encrypted link, confirm it arrived, and rotate on the right triggers. A step-by-step guide with a decision table.",
     category: "Developer Security",
-    publishedAt: "2026-03-05",
-    updatedAt: "2026-10-11",
+    publishedAt: "2026-06-10",
+    updatedAt: "2026-10-14",
     related: [
       "how-to-share-env-files-securely",
       "how-to-share-database-credentials-safely",
@@ -423,8 +426,8 @@ For webhook signing secrets and other random values you generate yourself, use a
     description:
       "A repeatable way for freelancers and agencies to exchange credentials with clients: get them safely, send them safely, and clean up when the project ends.",
     category: "Workflows",
-    publishedAt: "2026-04-16",
-    updatedAt: "2026-10-11",
+    publishedAt: "2026-06-10",
+    updatedAt: "2026-10-14",
     related: [
       "how-to-share-database-credentials-safely",
       "how-to-send-api-keys-safely",
@@ -476,8 +479,8 @@ For specific credentials, see [how to send API keys safely](/blog/how-to-send-ap
     description:
       "A checklist for choosing a private note or secret-sharing tool: where encryption happens, where the key lives, what the server keeps, and what it tracks.",
     category: "Buyer Guide",
-    publishedAt: "2026-05-21",
-    updatedAt: "2026-10-11",
+    publishedAt: "2026-06-10",
+    updatedAt: "2026-10-14",
     related: [
       "how-zero-knowledge-encrypted-notes-work",
       "self-destructing-messages-explained",
@@ -556,8 +559,8 @@ Finally, the practical details. It should work well on a phone, make expiry and 
     description:
       "What NIST, CISA and OWASP currently say about passwords, plus a routine for sharing one safely and knowing when to change it afterwards.",
     category: "Best Practices",
-    publishedAt: "2026-06-04",
-    updatedAt: "2026-10-11",
+    publishedAt: "2026-06-10",
+    updatedAt: "2026-10-14",
     related: [
       "is-it-safe-to-send-passwords-over-whatsapp-email-or-sms",
       "password-manager-vs-one-time-secret-link",
@@ -687,8 +690,8 @@ Passkeys sidestep sharing for the accounts that support them. The [FIDO Alliance
     description:
       "What WhatsApp, Signal, Telegram, email and SMS actually protect, where copies of a password end up, and a safer routine when you have to send one.",
     category: "Security Basics",
-    publishedAt: "2026-06-11",
-    updatedAt: "2026-10-11",
+    publishedAt: "2026-08-21",
+    updatedAt: "2026-10-14",
     related: [
       "best-practices-for-sharing-passwords-in-2026",
       "how-to-send-sensitive-information-online-safely",
@@ -799,8 +802,8 @@ Deleting the message helps less than it seems: the other person's devices, linke
     description:
       "Where API keys, certificates and credentials should live when your team is small, plus simple team rules for sharing and rotating them.",
     category: "Teams",
-    publishedAt: "2026-06-18",
-    updatedAt: "2026-10-11",
+    publishedAt: "2026-08-21",
+    updatedAt: "2026-10-14",
     related: [
       "how-to-send-api-keys-safely",
       "how-to-share-env-files-securely",
@@ -859,8 +862,8 @@ For the handoff itself, see [how to send API keys safely](/blog/how-to-send-api-
     description:
       "A routine for sending ID numbers, bank details, documents and passwords online: verify who's asking, send less, encrypt it, expire it, and confirm.",
     category: "Privacy",
-    publishedAt: "2026-07-02",
-    updatedAt: "2026-10-11",
+    publishedAt: "2026-08-22",
+    updatedAt: "2026-10-14",
     related: [
       "is-it-safe-to-send-passwords-over-whatsapp-email-or-sms",
       "best-practices-for-sharing-passwords-in-2026",
@@ -975,8 +978,8 @@ If you're the one who needs a document or a password, make it easy for the other
     description:
       "Why public pastebins and secret gists are a poor place for config, tokens and logs, and how encrypted, expiring snippets compare.",
     category: "Developer Security",
-    publishedAt: "2026-07-09",
-    updatedAt: "2026-10-11",
+    publishedAt: "2026-08-21",
+    updatedAt: "2026-10-14",
     related: [
       "how-to-share-env-files-securely",
       "how-to-send-api-keys-safely",
@@ -1012,8 +1015,8 @@ For public code samples, open-source bug reports and anything you'd be happy to 
     description:
       "What separates a genuinely encrypted notepad from a lock icon: local versus synced storage, offline access, journaling, and the limits worth knowing.",
     category: "Notetaking",
-    publishedAt: "2026-07-16",
-    updatedAt: "2026-10-11",
+    publishedAt: "2026-08-22",
+    updatedAt: "2026-10-14",
     related: [
       "what-to-look-for-in-a-private-note-app",
       "how-zero-knowledge-encrypted-notes-work",
@@ -1082,8 +1085,8 @@ If you want to send a note to someone rather than keep it, use a [secure note](/
     description:
       "How signup-free encrypted chat rooms work, where the room key lives, what the server can still see, and what makes a temporary chat private.",
     category: "Privacy",
-    publishedAt: "2026-07-23",
-    updatedAt: "2026-10-11",
+    publishedAt: "2026-08-21",
+    updatedAt: "2026-10-14",
     related: [
       "how-zero-knowledge-encrypted-notes-work",
       "self-destructing-messages-explained",
@@ -1127,8 +1130,8 @@ For an ongoing relationship, such as a team or a family group, a dedicated end-t
     description:
       "A password manager stores credentials you reuse; a one-time link delivers one, once. How they differ, when to use each, and how to combine them.",
     category: "Comparisons",
-    publishedAt: "2026-07-30",
-    updatedAt: "2026-10-11",
+    publishedAt: "2026-08-22",
+    updatedAt: "2026-10-14",
     related: [
       "best-practices-for-sharing-passwords-in-2026",
       "is-it-safe-to-send-passwords-over-whatsapp-email-or-sms",
@@ -1241,8 +1244,8 @@ The best credential to share is the one you don't have to share. Prefer individu
     description:
       "A connection string is a whole login in one line. How to create a scoped database user, send it through an expiring encrypted link, and revoke it after.",
     category: "Developer Security",
-    publishedAt: "2026-08-13",
-    updatedAt: "2026-10-11",
+    publishedAt: "2026-08-21",
+    updatedAt: "2026-10-14",
     related: [
       "how-to-send-api-keys-safely",
       "how-to-share-env-files-securely",
@@ -1374,8 +1377,8 @@ The expiry date in the note tells the recipient when their access ends, and remi
     description:
       "What actually gets deleted when a message self-destructs, how burn after reading, read limits and expiry differ, and how to choose the right settings.",
     category: "Secret Sharing",
-    publishedAt: "2026-08-20",
-    updatedAt: "2026-10-11",
+    publishedAt: "2026-08-21",
+    updatedAt: "2026-10-14",
     related: [
       "how-zero-knowledge-encrypted-notes-work",
       "is-it-safe-to-send-passwords-over-whatsapp-email-or-sms",
@@ -1440,8 +1443,8 @@ To try it, create a [secure note](/notes), where burn after reading is on by def
     description:
       "Guest networks, phone-to-phone sharing, QR codes and one-time links: the safe ways to hand out a WiFi password, and when to change it afterwards.",
     category: "Workflows",
-    publishedAt: "2026-08-21",
-    updatedAt: "2026-10-11",
+    publishedAt: "2026-08-22",
+    updatedAt: "2026-10-14",
     related: [
       "best-practices-for-sharing-passwords-in-2026",
       "is-it-safe-to-send-passwords-over-whatsapp-email-or-sms",

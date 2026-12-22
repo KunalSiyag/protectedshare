@@ -57,11 +57,11 @@ const STATIC_ROUTES: { path: string; lastModified: string; changeFrequency: Chan
   { path: "/terms", lastModified: "2026-10-13", changeFrequency: "yearly", priority: 0.3 },
   { path: "/integrations", lastModified: "2026-10-13", changeFrequency: "monthly", priority: 0.5 },
   { path: "/integrations/claude", lastModified: "2026-10-13", changeFrequency: "monthly", priority: 0.7 },
-  { path: "/authors/kunal-siyag", lastModified: "2026-12-17", changeFrequency: "monthly", priority: 0.4 },
+  { path: "/authors/kunal-siyag", lastModified: "2026-12-22", changeFrequency: "monthly", priority: 0.4 },
 ];
 
 /** The blog index changes whenever a post does; this is the last change to the index page itself. */
-const BLOG_INDEX_UPDATED = "2026-10-13";
+const BLOG_INDEX_UPDATED = "2026-12-22";
 
 export default function sitemap(): MetadataRoute.Sitemap {
   const latestPost = BLOG_POSTS.reduce(
