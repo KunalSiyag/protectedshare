@@ -6,10 +6,10 @@ import { ContentSection, Faq, PointList, RelatedTools } from "../_components/too
 import EncryptTextClient from "./encrypt-text-client";
 
 const DESCRIPTION =
-  "Encrypt text with a password in your browser and get a block you can paste anywhere. AES-256-GCM, decrypts offline, nothing is uploaded.";
+  "Encrypt or decrypt text with a password in your browser. Get a block you can paste anywhere and open it here. AES-256-GCM, offline, nothing uploaded.";
 
 export const metadata: Metadata = pageMetadata({
-  title: "Encrypt Text Online with a Password",
+  title: "Encrypt and Decrypt Text Online with a Password",
   description: DESCRIPTION,
   path: "/tools/encrypt-text",
   keywords: [
@@ -70,6 +70,7 @@ const appJsonLd = {
   featureList: [
     "AES-256-GCM with PBKDF2-SHA256 (600,000 iterations)",
     "Armored text block that can be pasted anywhere",
+    "Decrypts a block with its password in the same tool",
     "Works offline after the page loads",
     "Download as .txt",
   ],
@@ -114,6 +115,34 @@ export default function EncryptTextPage() {
           />
         </ContentSection>
 
+        <ContentSection eyebrow="Decrypt" title="How to decrypt text">
+          <PointList
+            items={[
+              {
+                title: "Switch to Decrypt",
+                body: "Choose Decrypt at the top of the tool. Pasting a block into the Encrypt box switches over by itself.",
+              },
+              {
+                title: "Paste the whole block",
+                body: "Copy it from the BEGIN line to the END line. The tool shows Block found, or warns that a BEGIN or END line is missing.",
+              },
+              {
+                title: "Enter its password",
+                body: "The password that encrypted it. A wrong password, or a block that was changed on the way, fails to open instead of showing garbage.",
+              },
+              {
+                title: "Read it in this tab",
+                body: "The text appears here and is never sent anywhere. Once the page has loaded, decrypting works offline.",
+              },
+            ]}
+          />
+          <p className="mt-7">
+            It opens blocks made with this tool, the ones that start with{" "}
+            <span className="font-mono text-[15px] text-ink">-----BEGIN PROTECTEDSHARE MESSAGE-----</span>. Text encrypted by
+            another app, such as PGP, needs that app to decrypt it.
+          </p>
+        </ContentSection>
+
         <ContentSection eyebrow="Format" title="What the block looks like">
           <pre className="overflow-x-auto rounded-field border border-line bg-surface px-4 py-3.5 font-mono text-[12.5px] leading-5 text-ink-2">
 {`-----BEGIN PROTECTEDSHARE MESSAGE-----
@@ -148,6 +177,7 @@ Version: 2 (AES-256-GCM, PBKDF2-SHA256 600k, HKDF)
               { href: "/notes", title: "Secure note", body: "A link that opens once, then deletes the note." },
               { href: "/notepad", title: "Notepad", body: "Encrypted notes that stay in your browser." },
               { href: "/files", title: "File drop", body: "Encrypted files up to 25 MB, with a download limit." },
+              { href: "/vs/protectedtext", title: "ProtectedShare vs ProtectedText", body: "Need a whole notepad? See how ours compares." },
             ]}
           />
         </ContentSection>

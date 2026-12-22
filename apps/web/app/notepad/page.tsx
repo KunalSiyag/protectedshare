@@ -5,10 +5,10 @@ import type { FaqItem } from "../tools/_components/tool-content";
 import NotepadClient from "./notepad-client";
 
 const DESCRIPTION =
-  "A private Markdown notepad, encrypted in your browser with your password. Keep it on this device or sync the ciphertext. No email needed.";
+  "A private Markdown notepad encrypted in your browser with your password. No login or email, works offline, and can sync the ciphertext.";
 
 export const metadata: Metadata = pageMetadata({
-  title: "Encrypted, Password-Protected Notepad",
+  title: "Encrypted Online Notepad with Password, No Login",
   description: DESCRIPTION,
   path: "/notepad",
   keywords: [

@@ -12,20 +12,20 @@ type ChangeFrequency = MetadataRoute.Sitemap[number]["changeFrequency"];
  * (ignore commits that only change code or its opengraph-image.tsx).
  */
 const STATIC_ROUTES: { path: string; lastModified: string; changeFrequency: ChangeFrequency; priority: number }[] = [
-  { path: "", lastModified: "2026-10-13", changeFrequency: "weekly", priority: 1 },
+  { path: "", lastModified: "2026-12-22", changeFrequency: "weekly", priority: 1 },
 
   // Sharing tools
-  { path: "/notes", lastModified: "2026-12-17", changeFrequency: "weekly", priority: 0.9 },
+  { path: "/notes", lastModified: "2026-12-22", changeFrequency: "weekly", priority: 0.9 },
   { path: "/secrets", lastModified: "2026-10-13", changeFrequency: "weekly", priority: 0.9 },
   { path: "/files", lastModified: "2026-10-13", changeFrequency: "weekly", priority: 0.9 },
   { path: "/request", lastModified: "2026-10-13", changeFrequency: "weekly", priority: 0.8 },
   { path: "/chat", lastModified: "2026-10-13", changeFrequency: "weekly", priority: 0.8 },
-  { path: "/notepad", lastModified: "2026-12-17", changeFrequency: "weekly", priority: 0.8 },
+  { path: "/notepad", lastModified: "2026-12-22", changeFrequency: "weekly", priority: 0.8 },
 
   // Free tools (run in the browser)
   { path: "/tools", lastModified: "2026-10-13", changeFrequency: "monthly", priority: 0.7 },
   { path: "/tools/password-generator", lastModified: "2026-10-10", changeFrequency: "monthly", priority: 0.7 },
-  { path: "/tools/encrypt-text", lastModified: "2026-10-10", changeFrequency: "monthly", priority: 0.6 },
+  { path: "/tools/encrypt-text", lastModified: "2026-12-22", changeFrequency: "monthly", priority: 0.6 },
   { path: "/tools/password-strength-checker", lastModified: "2026-10-13", changeFrequency: "monthly", priority: 0.7 },
   { path: "/tools/breached-password-checker", lastModified: "2026-10-13", changeFrequency: "monthly", priority: 0.7 },
   { path: "/tools/secret-key-generator", lastModified: "2026-10-13", changeFrequency: "monthly", priority: 0.7 },
@@ -42,7 +42,7 @@ const STATIC_ROUTES: { path: string; lastModified: string; changeFrequency: Chan
   { path: "/vs/privnote", lastModified: "2026-10-13", changeFrequency: "monthly", priority: 0.6 },
   { path: "/vs/onetimesecret", lastModified: "2026-10-13", changeFrequency: "monthly", priority: 0.6 },
   { path: "/vs/envshare", lastModified: "2026-10-13", changeFrequency: "monthly", priority: 0.6 },
-  { path: "/vs/protectedtext", lastModified: "2026-10-13", changeFrequency: "monthly", priority: 0.6 },
+  { path: "/vs/protectedtext", lastModified: "2026-12-22", changeFrequency: "monthly", priority: 0.6 },
   { path: "/vs/bitwarden-send", lastModified: "2026-10-13", changeFrequency: "monthly", priority: 0.6 },
   { path: "/vs/yopass", lastModified: "2026-10-13", changeFrequency: "monthly", priority: 0.6 },
   { path: "/vs/password-pusher", lastModified: "2026-10-13", changeFrequency: "monthly", priority: 0.6 },

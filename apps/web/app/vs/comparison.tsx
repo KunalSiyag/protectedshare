@@ -41,6 +41,11 @@ function StatusCell({ cell }: { cell: Cell }) {
 
 /** ProtectedShare's tools, described the same way on every comparison. */
 export const TOOLS = {
+  notepad: {
+    href: "/notepad",
+    title: "Encrypted notepad",
+    body: "Notes that stay, locked with your password. Kept in this browser or synced as ciphertext.",
+  },
   notes: {
     href: "/notes",
     title: "Secure Notes",

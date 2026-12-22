@@ -7,6 +7,6 @@ export const contentType = "image/png";
 export default function Image() {
   return makeOgImage(
     "ProtectedText Alternative",
-    "AES-256-GCM in the browser, self-destructing notes, and an encrypted notepad. Open source."
+    "An encrypted notepad locked with your password, plus self-destructing notes. Open source, no login."
   );
 }

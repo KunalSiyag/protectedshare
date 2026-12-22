@@ -262,8 +262,8 @@ export default function EncryptTextClient() {
     <ToolLayout
       as="div"
       eyebrow="Free tool"
-      title="Encrypt text"
-      description="Lock text with a password into a block you can paste anywhere. Only the password opens it. Nothing is uploaded."
+      title="Encrypt and decrypt text"
+      description="Lock text with a password into a block you can paste anywhere, and decrypt it here with the same password. Nothing is uploaded."
       meta={
         <>
           <StatusChip tone="seal">AES-256-GCM</StatusChip>

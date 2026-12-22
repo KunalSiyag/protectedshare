@@ -11,7 +11,7 @@ export function comparisonMetadata({
   path,
   keywords,
 }: {
-  /** The page part of the title; the root layout appends " | ProtectedShare". Keep it to 45 characters. */
+  /** The page part of the title; the root layout appends " | ProtectedShare". Keep it to about 50 characters. */
   title: string;
   /** 155 characters at most. */
   description: string;

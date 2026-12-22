@@ -13,7 +13,7 @@ import WhatWeStore from "../components/home/what-we-store";
 import { HOME_FAQS } from "../lib/home-faq";
 import { DEFAULT_DESCRIPTION, SITE_NAME, SITE_URL, faqPageJsonLd, webApplicationJsonLd } from "../lib/seo";
 
-const TITLE = "Zero-Knowledge Secret Sharing | ProtectedShare";
+const TITLE = "ProtectedShare: One-Time Encrypted Links for Passwords and Files";
 const GITHUB_URL = "https://github.com/KunalSiyag/protectedshare";
 
 export const metadata: Metadata = {
@@ -39,6 +39,7 @@ export const metadata: Metadata = {
 // Featured on the homepage; the full list lives in app/vs/registry.ts and on /vs.
 const FEATURED_COMPARISONS: { slug: string; line: string }[] = [
   { slug: "privnote", line: "One-time notes, side by side." },
+  { slug: "protectedtext", line: "Encrypted notepads, plus links that self-destruct." },
   { slug: "onetimesecret", line: "Expiring secrets and passphrases." },
   { slug: "bitwarden-send", line: "Encrypted sends, without an account." },
   { slug: "password-pusher", line: "Expiring links, encrypted in your browser." },

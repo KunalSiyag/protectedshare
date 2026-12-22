@@ -149,12 +149,14 @@ export default function NotesPage() {
           footnote: (
             <>
               Every stored field for every tool is listed on the <GuideLink href="/privacy">privacy page</GuideLink>. The
-              cryptography is explained in the <GuideLink href="/security">security model</GuideLink>.
+              cryptography is explained in the <GuideLink href="/security">security model</GuideLink>. Want notes that stay?
+              The <GuideLink href="/notepad">encrypted notepad</GuideLink> keeps them, locked with your password.
             </>
           ),
         }}
         faq={{ title: "Self-destructing notes, answered", items: FAQ }}
         related={[
+          { href: "/notepad", title: "Encrypted notepad", body: "Want notes that stay? Keep them locked with your password." },
           { href: "/secrets", title: "EnvShare", body: "Share .env files and API keys with 1 to 100 reads." },
           { href: "/request", title: "Secret request", body: "Ask someone to send you a password, encrypted to you." },
           { href: "/files", title: "File drop", body: "Send encrypted files up to 25 MB." },
