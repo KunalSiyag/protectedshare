@@ -6,6 +6,7 @@ import { Badge, Button, Spinner, cn } from "@protectedshare/ui";
 import ConfirmDialog from "../../components/confirm-dialog";
 import CopyField from "../../components/copy-field";
 import ModalDialog from "../../components/modal-dialog";
+import { ReportDialog } from "../../components/report-abuse";
 import { useToast } from "../../components/toast";
 import { copyText } from "../../lib/clipboard";
 import { notificationsSupported, playBlip, requestNotifications, showNotification } from "./chat-alerts";
@@ -102,6 +103,7 @@ export default function RoomView({ secret, initialTtl, name, onNameChange, onExi
   const [burning, setBurning] = useState(false);
   const [verifyOpen, setVerifyOpen] = useState(false);
   const [infoOpen, setInfoOpen] = useState(false);
+  const [reportOpen, setReportOpen] = useState(false);
   const sheetId = useId();
 
   const invite = useMemo(
@@ -269,7 +271,7 @@ export default function RoomView({ secret, initialTtl, name, onNameChange, onExi
       ok
         ? {
             title: "Invite link copied",
-            description: secret.password ? "Send the password separately." : "Anyone with it can join this room.",
+            description: secret.password ? "Send the password separately." : "Anyone with it can join, so don't post it publicly.",
             tone: "ok",
           }
         : { title: "Couldn't copy", description: "Open room info to copy the link by hand.", tone: "danger" }
@@ -317,6 +319,10 @@ export default function RoomView({ secret, initialTtl, name, onNameChange, onExi
     onBurn: () => {
       setInfoOpen(false);
       setConfirmBurn(true);
+    },
+    onReport: () => {
+      setInfoOpen(false);
+      setReportOpen(true);
     },
   };
 
@@ -394,11 +400,18 @@ export default function RoomView({ secret, initialTtl, name, onNameChange, onExi
       <p className="mx-auto mt-1.5 max-w-[36ch] text-small text-ink-3">
         {online > 1
           ? `${online - 1} other ${online === 2 ? "person is" : "people are"} here. Messages are encrypted in this browser before they're sent.`
-          : "Send the invite to someone you trust. Messages are encrypted in this browser before they're sent."}
+          : "Send the invite only to people you already know. Messages are encrypted in this browser before they're sent."}
       </p>
       {online <= 1 ? (
         <div className="mt-5 text-left">
-          <CopyField value={invite} hint={secret.password ? "They'll also need the password." : undefined} />
+          <CopyField
+            value={invite}
+            hint={
+              secret.password
+                ? "They'll also need the password. Don't post the link publicly."
+                : "Anyone with this link can join, so don't post it publicly."
+            }
+          />
         </div>
       ) : null}
       <Button variant="ghost" size="sm" className="mt-3" onClick={() => setVerifyOpen(true)}>
@@ -570,6 +583,8 @@ export default function RoomView({ secret, initialTtl, name, onNameChange, onExi
       ) : null}
 
       {verifyOpen && room.safetyWords.length ? <VerifySheet words={room.safetyWords} onClose={() => setVerifyOpen(false)} /> : null}
+
+      {reportOpen ? <ReportDialog kind="chat" id={secret.roomId} onClose={() => setReportOpen(false)} /> : null}
 
       <ConfirmDialog
         open={!!confirmDelete}

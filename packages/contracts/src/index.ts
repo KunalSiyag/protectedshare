@@ -517,24 +517,27 @@ export const UsageStatsResponseSchema = z.object({
 
 export const ReportReasonSchema = z.enum(["malware", "phishing", "illegal", "spam", "other"]);
 
-/** POST /api/reports. Only kind + id identify the share: never the link or its fragment. */
+/** What a report points at: a share, or a chat room by its room id (up to 128 characters). */
+export const ReportKindSchema = z.enum(["note", "secret", "drop", "request", "chat"]);
+
+/** POST /api/reports. Only kind + id identify the share or room: never the link or its fragment. */
 export const CreateReportRequestSchema = z.object({
-  kind: ShareKindSchema,
-  id: z.string().min(1).max(64).regex(/^[A-Za-z0-9_-]+$/, "Expected a share id"),
+  kind: ReportKindSchema,
+  id: z.string().min(1).max(128).regex(/^[A-Za-z0-9_-]+$/, "Expected a share or room id"),
   reason: ReportReasonSchema,
   details: z.string().max(MAX_REPORT_DETAILS_CHARS).optional(),
   /** Optional email for follow-up questions. */
   contact: z.string().max(320).email().optional()
-});
+}).refine((report) => report.kind === "chat" || report.id.length <= 64, { message: "Expected a share id", path: ["id"] });
 
 export const CreateReportResponseSchema = z.object({
   id: z.string().min(1),
   received: z.literal(true)
 });
 
-/** DELETE /api/admin/:kind/:id: content deleted (with any R2 objects), receipt marked revoked. */
+/** DELETE /api/admin/:kind/:id: content deleted (with any R2 objects), receipt marked revoked; a chat room is burned. */
 export const AdminTakedownResponseSchema = z.object({
-  kind: ShareKindSchema,
+  kind: ReportKindSchema,
   id: z.string().min(1),
   /** False when the content was already gone. */
   deleted: z.boolean(),
@@ -545,6 +548,7 @@ export const AdminTakedownResponseSchema = z.object({
 export type UsageKind = z.infer<typeof UsageKindSchema>;
 export type UsageStatsResponse = z.infer<typeof UsageStatsResponseSchema>;
 export type ReportReason = z.infer<typeof ReportReasonSchema>;
+export type ReportKind = z.infer<typeof ReportKindSchema>;
 export type CreateReportRequest = z.infer<typeof CreateReportRequestSchema>;
 export type CreateReportResponse = z.infer<typeof CreateReportResponseSchema>;
 export type AdminTakedownResponse = z.infer<typeof AdminTakedownResponseSchema>;

@@ -6,6 +6,7 @@ import { Button, Input, Select, StatusChip, Switch, cn } from "@protectedshare/u
 import CopyField from "../../components/copy-field";
 import ModalDialog from "../../components/modal-dialog";
 import QrCode from "../../components/qr-code";
+import { ReportAbuseButton } from "../../components/report-abuse";
 import { NAME_TONES, ROOM_TTL_OPTIONS, describeTtl, initials, type ChatPrefs } from "./chat-lib";
 
 export type RoomInfoProps = {
@@ -26,6 +27,7 @@ export type RoomInfoProps = {
   onVerify: () => void;
   onLeave: () => void;
   onBurn: () => void;
+  onReport: () => void;
   /** Tighter spacing inside the mobile sheet. */
   compact?: boolean;
 };
@@ -112,6 +114,7 @@ export default function RoomInfo({
   onVerify,
   onLeave,
   onBurn,
+  onReport,
 }: RoomInfoProps) {
   const [showQr, setShowQr] = useState(false);
   const [nameDraft, setNameDraft] = useState(name);
@@ -135,8 +138,8 @@ export default function RoomInfo({
           copyLabel="Copy"
           hint={
             password
-              ? "The link opens the join screen. They also need the password."
-              : "Anyone with this link can join and read new messages."
+              ? "The link opens the join screen. They also need the password. Don't post it publicly."
+              : "Anyone with this link can join and read new messages, so don't post it publicly."
           }
         />
         {password ? <CopyField className="mt-3" value={password} label="Password" secret hint="Send it another way than the link." /> : null}
@@ -269,6 +272,7 @@ export default function RoomInfo({
             Burn room for everyone
           </Button>
         </div>
+        <ReportAbuseButton onClick={onReport} className="mt-3" />
         <p className="mt-4 text-small text-ink-3">
           The server keeps ciphertext, timestamps, a hash of the room key and a random id per open tab. Messages are deleted when
           everyone leaves. Idle rooms are forgotten after 7 days.

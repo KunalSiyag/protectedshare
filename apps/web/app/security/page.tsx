@@ -523,11 +523,11 @@ inboxToken  = HKDF-SHA256(SHA-256(priv), zero salt, info = "ps/v2/inbox")`}
           <Section id="reports" title="Abuse reports">
             <Spec
               rows={[
-                ["Reporting", <>Pages that open a note, secret, file drop or request send <C>POST /api/reports</C> with the link&apos;s kind and id, taken from the page route and never from the address bar, a reason, optional details (up to 500 characters) and an optional email.</>],
+                ["Reporting", <>Pages that open a note, secret, file drop or request send <C>POST /api/reports</C> with the link&apos;s kind and id, taken from the page route and never from the address bar, a reason, optional details (up to 500 characters) and an optional email. In a chat room, Report abuse in Room info sends kind <C>chat</C> and the room&apos;s id, never its key.</>],
                 ["No keys", <>Text containing a link key (<C>#k=</C>, <C>#p=</C>) is refused before anything is stored, by the form and again by the server.</>],
                 ["Stored", <><C>abuse_reports</C>: kind, id, reason, details, contact email and time. No IP address. Deleted after 180 days.</>],
                 ["Email", <>When the operator sets <C>RESEND_API_KEY</C>, each report is emailed through Resend to the address in <C>NOTIFY_EMAIL_TO</C> (admin@protectedshare.me unless the operator sets another), with every field HTML-escaped. Emails stop at a daily limit (<C>EMAIL_DAILY_LIMIT</C>, 20 by default), where reports go ahead of contact-form messages; past it the next email says how many more are waiting. Every report is stored either way.</>],
-                ["Takedown", <><C>DELETE /api/admin/:kind/:id</C> with an <C>X-Admin-Token</C> header, compared in constant time with a Worker secret of at least 32 characters. Without that secret the route answers 404. It deletes the content and any R2 chunks, and marks an active receipt revoked, which also ends its notifications.</>],
+                ["Takedown", <><C>DELETE /api/admin/:kind/:id</C> with an <C>X-Admin-Token</C> header, compared in constant time with a Worker secret of at least 32 characters. Without that secret the route answers 404. It deletes the content and any R2 chunks, and marks an active receipt revoked, which also ends its notifications. For a chat room it does what the burn button does: every message and the room&apos;s claim are deleted, and everyone still in it sees the room was burned.</>],
               ]}
             />
             <p>
