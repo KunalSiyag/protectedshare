@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { CircleCheck, Flag, KeyRound, X } from "lucide-react";
-import { type CreateReportRequest, type ReportReason, type ShareKind } from "@protectedshare/contracts";
+import { type CreateReportRequest, type ReportKind, type ReportReason } from "@protectedshare/contracts";
 import { MAX_REPORT_DETAILS_CHARS, containsLinkKey } from "@protectedshare/contracts/constants";
 import { Button, Field, Input, Select, Textarea, cn } from "@protectedshare/ui";
 import ModalDialog from "./modal-dialog";
@@ -17,40 +17,47 @@ const REASONS: { value: ReportReason; label: string }[] = [
   { value: "other", label: "Something else" },
 ];
 
-const NOUN: Record<ShareKind, string> = { note: "note", secret: "secret", drop: "file drop", request: "request" };
+const NOUN: Record<ReportKind, string> = { note: "note", secret: "secret", drop: "file drop", request: "request", chat: "room" };
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const KEY_WARNING = "Remove the link's key (the part after #). This form already knows which link it is.";
 
 type ReportAbuseProps = {
-  kind: ShareKind;
-  /** The share id from the page route. The form never reads the address bar or its #fragment. */
+  kind: ReportKind;
+  /** The share id from the page route, or the room's id. The form never reads the address bar or its #fragment. */
   id: string;
   className?: string;
 };
+
+/** The quiet "Report abuse" link on its own, for a place that opens the form elsewhere (a chat room's info sheet). */
+export function ReportAbuseButton({ onClick, className }: { onClick: () => void; className?: string }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className={cn(
+        "inline-flex items-center gap-1.5 self-start rounded-control text-meta text-ink-3 underline-offset-4 outline-none transition-colors hover:text-ink hover:underline focus-visible:ring-2 focus-visible:ring-seal/45",
+        className
+      )}
+    >
+      <Flag aria-hidden="true" className="size-3.5" strokeWidth={1.75} />
+      Report abuse
+    </button>
+  );
+}
 
 /** A quiet "Report abuse" link for recipient pages, opening a short report form. */
 export default function ReportAbuse({ kind, id, className }: ReportAbuseProps) {
   const [open, setOpen] = useState(false);
   return (
     <>
-      <button
-        type="button"
-        onClick={() => setOpen(true)}
-        className={cn(
-          "inline-flex items-center gap-1.5 self-start rounded-control text-meta text-ink-3 underline-offset-4 outline-none transition-colors hover:text-ink hover:underline focus-visible:ring-2 focus-visible:ring-seal/45",
-          className
-        )}
-      >
-        <Flag aria-hidden="true" className="size-3.5" strokeWidth={1.75} />
-        Report abuse
-      </button>
+      <ReportAbuseButton onClick={() => setOpen(true)} className={className} />
       {open ? <ReportDialog kind={kind} id={id} onClose={() => setOpen(false)} /> : null}
     </>
   );
 }
 
-function ReportDialog({ kind, id, onClose }: { kind: ShareKind; id: string; onClose: () => void }) {
+export function ReportDialog({ kind, id, onClose }: { kind: ReportKind; id: string; onClose: () => void }) {
   const [reason, setReason] = useState<ReportReason | "">("");
   const [details, setDetails] = useState("");
   const [contact, setContact] = useState("");
@@ -60,6 +67,7 @@ function ReportDialog({ kind, id, onClose }: { kind: ShareKind; id: string; onCl
   const [sent, setSent] = useState(false);
 
   const noun = NOUN[kind];
+  const room = kind === "chat";
   const detailsHasKey = containsLinkKey(details);
   const contactHasKey = containsLinkKey(contact);
   const contactValue = contact.trim();
@@ -131,8 +139,17 @@ function ReportDialog({ kind, id, onClose }: { kind: ShareKind; id: string; onCl
               Report this {noun}
             </h2>
             <p id="report-dialog-description" className="mt-1.5 text-small text-ink-3">
-              Tell us if this link is used for phishing, malware or anything illegal. We can&apos;t decrypt what&apos;s inside,
-              so your description is what we go on. We can delete it from our server.
+              {room ? (
+                <>
+                  Tell us what happened in this room: threats, harassment, scams or anything illegal. We can&apos;t read its
+                  messages, so your description is what we go on. We can burn the room on our server.
+                </>
+              ) : (
+                <>
+                  Tell us if this link is used for phishing, malware or anything illegal. We can&apos;t decrypt what&apos;s
+                  inside, so your description is what we go on. We can delete it from our server.
+                </>
+              )}
             </p>
           </div>
 
@@ -162,7 +179,7 @@ function ReportDialog({ kind, id, onClose }: { kind: ShareKind; id: string; onCl
               error={detailsError}
               hint={
                 <span className="flex justify-between gap-3">
-                  <span>What it asked for or contained. Don&apos;t paste passwords.</span>
+                  <span>{room ? "What was said or shared, and when." : "What it asked for or contained."} Don&apos;t paste passwords.</span>
                   <span className="tabular shrink-0">
                     {details.length}/{MAX_REPORT_DETAILS_CHARS}
                   </span>
@@ -226,7 +243,7 @@ function ReportDialog({ kind, id, onClose }: { kind: ShareKind; id: string; onCl
             Report sent. Thank you.
           </h2>
           <p id="report-dialog-description" className="mt-1.5 max-w-[36ch] text-small text-ink-3">
-            We review every report. If this {noun} breaks our terms, we delete it from the server.
+            We review every report. If this {noun} breaks our terms, we {room ? "burn it on" : "delete it from"} the server.
           </p>
           <Button variant="secondary" size="sm" className="mt-6" onClick={onClose}>
             Close

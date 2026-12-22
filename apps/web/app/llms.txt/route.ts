@@ -29,7 +29,7 @@ export function GET() {
     item("EnvShare", "/secrets", "share a .env file or API keys. 1 to 100 reads, expiry up to 30 days. Deleted on the last read."),
     item("File drop", "/files", "encrypted files, up to 25 MB per drop, 1 to 100 downloads, expiry up to 30 days. File names are encrypted too."),
     item("Secret request", "/request", "ask someone to send you a secret. Their reply is encrypted to your public key (ECDH P-256); only your inbox link can open it. One reply."),
-    item("Chat", "/chat", "encrypted rooms with disappearing messages and safety words. Messages are purged when everyone leaves."),
+    item("Chat", "/chat", "invite-only encrypted rooms for people who already know each other, with disappearing messages and safety words. No public rooms or matching with strangers. Messages are purged when everyone leaves; each room has a Report abuse link."),
     item("Notepad", "/notepad", "encrypted markdown notes, local only or with ciphertext sync. Offline HTML export."),
     "",
     "## Free tools",

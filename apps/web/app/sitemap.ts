@@ -19,7 +19,7 @@ const STATIC_ROUTES: { path: string; lastModified: string; changeFrequency: Chan
   { path: "/secrets", lastModified: "2026-10-13", changeFrequency: "weekly", priority: 0.9 },
   { path: "/files", lastModified: "2026-10-13", changeFrequency: "weekly", priority: 0.9 },
   { path: "/request", lastModified: "2026-10-13", changeFrequency: "weekly", priority: 0.8 },
-  { path: "/chat", lastModified: "2026-10-13", changeFrequency: "weekly", priority: 0.8 },
+  { path: "/chat", lastModified: "2026-12-22", changeFrequency: "weekly", priority: 0.8 },
   { path: "/notepad", lastModified: "2026-12-17", changeFrequency: "weekly", priority: 0.8 },
 
   // Free tools (run in the browser)
@@ -33,7 +33,7 @@ const STATIC_ROUTES: { path: string; lastModified: string; changeFrequency: Chan
   { path: "/tools/wifi-qr-code-generator", lastModified: "2026-10-13", changeFrequency: "monthly", priority: 0.6 },
 
   // Trust and product
-  { path: "/security", lastModified: "2026-12-17", changeFrequency: "monthly", priority: 0.8 },
+  { path: "/security", lastModified: "2026-12-22", changeFrequency: "monthly", priority: 0.8 },
   { path: "/self-host", lastModified: "2026-10-15", changeFrequency: "monthly", priority: 0.7 },
   { path: "/pricing", lastModified: "2026-12-17", changeFrequency: "monthly", priority: 0.6 },
 

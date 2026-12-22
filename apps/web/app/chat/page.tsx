@@ -1,8 +1,9 @@
 import type { Metadata } from "next";
-import ToolGuide, { GuideLink } from "../../components/tool-guide";
+import ToolGuide, { GuideLink, type ToolGuidePoint } from "../../components/tool-guide";
 import { pageMetadata } from "../../lib/seo";
-import type { FaqItem } from "../tools/_components/tool-content";
+import { ContentSection, PointList, type FaqItem } from "../tools/_components/tool-content";
 import ChatClient from "./chat-client";
+import { CHAT_MINIMUM_AGE } from "./minimum-age";
 
 const DESCRIPTION =
   "Open an encrypted chat room and share the link. Messages, photos and files are encrypted in your browser; the server only relays ciphertext. No signup.";
@@ -53,10 +54,41 @@ const FAQ: FaqItem[] = [
       "It deletes every message and the room itself from the server, for everyone, straight away. People still in the room see that it was burned. It can't be undone.",
   },
   {
+    question: "Can I join with a room code?",
+    answer:
+      "Yes, with the invite link. Every room has a code, and the invite link carries it along with the room's key, after the #. Paste the link into Join a room. A code on its own can't open a room, because the key decrypts the messages and our server never sees it. Older password rooms open with their room code and password.",
+  },
+  {
+    question: "How do I report a room?",
+    answer:
+      "In the room, open Room info and choose Report abuse. We can't read the messages, so describe what happened. The report carries the room's code, never its key, and a room that breaks our terms is burned on our server.",
+  },
+  {
     question: "Do I need to install anything?",
     answer:
       "No. It runs in the browser on desktop and mobile. You can turn on browser notifications, which show the sender's name only, never the message.",
   },
+];
+
+const SAFETY: ToolGuidePoint[] = [
+  {
+    title: "Invite only",
+    body: "There are no public rooms, no room list and no matching with strangers. Only people with the invite link can join.",
+  },
+  {
+    title: "Keep the invite private",
+    body: "Anyone with the link can join and read new messages, so don't post it publicly. If it leaks, burn the room and start a new one.",
+  },
+  {
+    title: "Report a room",
+    body: (
+      <>
+        In a room, open Room info and choose Report abuse. We can&apos;t read messages, so tell us what happened. A room that
+        breaks our <GuideLink href="/terms#acceptable-use">terms</GuideLink> is burned on our server.
+      </>
+    ),
+  },
+  ...(CHAT_MINIMUM_AGE ? [{ title: "Minimum age", body: `Chat rooms are for people aged ${CHAT_MINIMUM_AGE} and over.` }] : []),
 ];
 
 export default function ChatPage() {
@@ -75,6 +107,7 @@ export default function ChatPage() {
             "Disappearing messages from 30 seconds to 1 week",
             "Encrypted photos and files up to 800 KB",
             "Burn the room for everyone",
+            "Report abuse link in every room",
             "No account, phone number or email",
           ]}
           breadcrumb="Encrypted chat"
@@ -83,11 +116,11 @@ export default function ChatPage() {
             steps: [
               {
                 title: "Open a room",
-                body: "Your browser makes a random room ID and a 256-bit key. The invite link carries both, with the key after the #.",
+                body: "Your browser makes a random room code and a 256-bit key. The invite link carries both, with the key after the #.",
               },
               {
                 title: "Share the invite",
-                body: "Anyone with the full link can join. Messages, photos and files are encrypted in each browser before they're sent.",
+                body: "Send it only to people you already know: anyone with the full link can join. Messages, photos and files are encrypted in each browser before they're sent.",
               },
               {
                 title: "Check, talk, leave",
@@ -157,7 +190,11 @@ export default function ChatPage() {
             { href: "/vs/privatebin", title: "ProtectedShare vs PrivateBin", body: "How it compares with PrivateBin." },
             { href: "/blog/anonymous-chat-room-no-signup-how-it-works", title: "Anonymous chat rooms, explained", body: "How a no-signup chat room works." },
           ]}
-        />
+        >
+          <ContentSection eyebrow="Safety" title="For people you already know">
+            <PointList items={SAFETY} />
+          </ContentSection>
+        </ToolGuide>
       }
     />
   );
