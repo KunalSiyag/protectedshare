@@ -216,7 +216,7 @@ export function ReportDialog({ kind, id, onClose }: { kind: ReportKind; id: stri
               <KeyRound aria-hidden="true" className="mt-px size-4 shrink-0 text-ink-3" strokeWidth={1.75} />
               <span>
                 Never include the link&apos;s key (the part after <span className="font-mono text-ink">#</span>). This form sends only the{" "}
-                {noun}&apos;s ID, which isn&apos;t enough to open it.
+                {noun}&apos;s {room ? "code" : "ID"}, which isn&apos;t enough to open it.
               </span>
             </p>
 
