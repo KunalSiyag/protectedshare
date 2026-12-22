@@ -689,7 +689,8 @@ export default function NotepadClient() {
         <p className="eyebrow mb-3">Keep</p>
         <h1 className="text-[32px] font-semibold leading-[36px] tracking-[-0.035em] text-ink sm:text-h1">Encrypted online notepad</h1>
         <p className="mt-3 text-[16px] leading-[25px] text-ink-2">
-          Private markdown notes, encrypted in your browser. Keep them on this device, or sync the ciphertext to open them anywhere.
+          Private markdown notes, encrypted in your browser with your password. Keep them on this device, or sync the ciphertext to
+          open them anywhere. No email needed.
         </p>
 
         <div className="mt-8 rounded-panel border border-line bg-surface shadow-[0_1px_2px_rgb(0_0_0/0.03)]">

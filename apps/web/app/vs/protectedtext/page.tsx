@@ -1,12 +1,13 @@
 import type { Metadata } from "next";
-import ComparisonPage, { PS, type ComparisonRow, type Faq } from "../comparison";
+import AppLink from "../../../components/app-link";
+import ComparisonPage, { PS, TOOLS, type ComparisonRow, type Faq } from "../comparison";
 import { comparisonMetadata } from "../meta";
 
 const DESCRIPTION =
-  "ProtectedText vs ProtectedShare: both encrypt in the browser. We add self-destructing links, read limits, file drops and a local-first notepad.";
+  "An encrypted notepad like ProtectedText: locked with your password, kept in your browser or synced as ciphertext. Open source, no email needed.";
 
 export const metadata: Metadata = comparisonMetadata({
-  title: "ProtectedText Alternative (AES-256-GCM)",
+  title: "ProtectedText Alternative: Open Source, No Login",
   description: DESCRIPTION,
   path: "/vs/protectedtext",
   keywords: [
@@ -83,10 +84,24 @@ export default function ProtectedTextComparisonPage() {
       slug="protectedtext"
       competitor="ProtectedText"
       title="ProtectedShare vs ProtectedText"
-      lead="ProtectedText is an encrypted notepad you come back to. ProtectedShare has a notepad too, but it's built mainly for handing a secret to someone else and having it disappear afterwards."
+      lead="ProtectedText is an encrypted notepad you come back to. ProtectedShare has one too: it opens with your password, stays in your browser or syncs as ciphertext, and exports any note as a file that opens offline. It also sends one-time links that disappear after reading."
+      actions={[
+        { href: "/notepad", label: "Open the encrypted notepad" },
+        { href: "/notes", label: "Create a secure note" },
+      ]}
       rows={rows}
       sources={[{ label: "protectedtext.com", href: "https://www.protectedtext.com" }]}
       differences={[
+        {
+          title: "A notepad that can stay on your device",
+          body: (
+            <p>
+              ProtectedShare&apos;s <AppLink href="/notepad">encrypted notepad</AppLink> starts in local mode: the encrypted
+              vault lives in your browser and nothing is uploaded. Turn on sync and the server stores only ciphertext, with
+              conflicting edits merged in your browser. Any note can be exported as a self-decrypting HTML file.
+            </p>
+          ),
+        },
         {
           title: "Notes that leave no trail",
           body: (
@@ -103,21 +118,12 @@ export default function ProtectedTextComparisonPage() {
             </>
           ),
         },
-        {
-          title: "A notepad that can stay on your device",
-          body: (
-            <p>
-              ProtectedShare&apos;s notepad starts in local mode: the encrypted vault lives in your browser and nothing is
-              uploaded. Turn on sync and the server stores only ciphertext, with conflicting edits merged in your browser.
-              Any note can be exported as a self-decrypting HTML file.
-            </p>
-          ),
-        },
       ]}
       whenThem={[
         "You want a long-lived notepad at a memorable address you can open anywhere with a password.",
         "You never need to send a secret to someone else.",
       ]}
+      tools={[TOOLS.notepad, TOOLS.notes, TOOLS.secrets, TOOLS.files]}
       faqs={faqs}
     />
   );
