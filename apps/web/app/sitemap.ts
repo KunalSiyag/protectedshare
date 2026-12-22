@@ -54,7 +54,7 @@ const STATIC_ROUTES: { path: string; lastModified: string; changeFrequency: Chan
   { path: "/about", lastModified: "2026-12-17", changeFrequency: "monthly", priority: 0.5 },
   { path: "/contact", lastModified: "2026-12-17", changeFrequency: "yearly", priority: 0.4 },
   { path: "/privacy", lastModified: "2026-12-17", changeFrequency: "monthly", priority: 0.4 },
-  { path: "/terms", lastModified: "2026-10-13", changeFrequency: "yearly", priority: 0.3 },
+  { path: "/terms", lastModified: "2026-12-22", changeFrequency: "yearly", priority: 0.3 },
   { path: "/integrations", lastModified: "2026-10-13", changeFrequency: "monthly", priority: 0.5 },
   { path: "/integrations/claude", lastModified: "2026-10-13", changeFrequency: "monthly", priority: 0.7 },
   { path: "/authors/kunal-siyag", lastModified: "2026-12-22", changeFrequency: "monthly", priority: 0.4 },
