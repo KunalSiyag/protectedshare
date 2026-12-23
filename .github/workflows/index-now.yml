@@ -41,13 +41,14 @@ jobs:
           node-version: 22
 
       # actions/cache doesn't serve deployment_status events (no branch ref), so the fingerprints travel as an artifact
-      # of an earlier run. A run that IndexNow refused saves the hashes it started from, so any run's artifact will do.
-      # No artifact (the first run) means every indexable page is submitted once.
+      # of an earlier run. A run that IndexNow refused saves the hashes it started from, so any finished run's artifact
+      # will do; skipped runs (every Preview deployment makes one) have none. No artifact (the first run) means every
+      # indexable page is submitted once.
       - name: Restore the last fingerprints
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          for id in $(gh run list --repo "$GITHUB_REPOSITORY" --workflow index-now.yml --status completed --limit 30 --json databaseId --jq '.[].databaseId'); do
+          for id in $(gh run list --repo "$GITHUB_REPOSITORY" --workflow index-now.yml --limit 100 --json databaseId,conclusion --jq '.[] | select(.conclusion != "" and .conclusion != "skipped") | .databaseId'); do
             if gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id/artifacts" --jq '.artifacts[] | select(.name == "indexnow-state" and .expired == false) | .id' | grep -q .; then
               gh run download "$id" --repo "$GITHUB_REPOSITORY" --name indexnow-state --dir . && echo "Fingerprints restored from run $id"
               break
