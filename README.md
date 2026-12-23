@@ -179,6 +179,8 @@ docker run --rm -p 3000:3000 \
 
 More detail: [protectedshare.me/self-host](https://protectedshare.me/self-host).
 
+protectedshare.me's own deploys also notify IndexNow (Bing, Yandex, Seznam, Naver, Yep). When Vercel reports a successful Production deployment to GitHub, `index-now.yml` runs `scripts/indexnow.mjs`: it submits the indexable sitemap pages whose title, description, canonical, robots or main text changed since the last accepted submission, plus pages that left the index, once. It submits only after the key file (`apps/web/public/<key>.txt`) answers with the key, because Bing can refuse a key for good when its first check finds no file. The workflow only runs in this repository; on your own domain, make a key with `openssl rand -hex 16` and change `INDEXNOW_KEY`, `SITE_URL` and the key file. `npm run test:indexnow` tests the script.
+
 ### MCP server (optional)
 
 The remote connector is a second Worker, `apps/mcp` (`protectedshare-mcp`):
