@@ -36,3 +36,7 @@ jobs:
       # The API suites run the Worker locally (wrangler's test harness), so no Cloudflare credentials.
       - name: Test
         run: npm test
+
+      # scripts/indexnow.mjs runs after production deploys (index-now.yml); its tests use a fake site, no network.
+      - name: Test the IndexNow script
+        run: npm run test:indexnow

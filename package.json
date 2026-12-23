@@ -12,7 +12,8 @@
     "dev:mcp": "npm run dev -w @protectedshare/mcp",
     "lint": "npm run lint -ws --if-present",
     "typecheck": "npm run typecheck -ws --if-present",
-    "test": "npm run test -ws --if-present"
+    "test": "npm run test -ws --if-present",
+    "test:indexnow": "node --test scripts/indexnow.test.mjs"
   },
   "devDependencies": {
     "typescript": "^5.8.3"

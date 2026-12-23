@@ -1,22 +1,74 @@
-name: Submit to IndexNow
+name: IndexNow (changed pages after a production deploy)
 
+# Vercel reports each deployment to GitHub. When a Production deployment of protectedshare.me succeeds, tell IndexNow
+# (Bing, Yandex, Seznam, Naver, Yep) which pages changed since the last accepted submission: scripts/indexnow.mjs.
+# Previews and failed deploys are ignored, and nothing runs on a push: a push used to submit before the new build was
+# live. A red run means IndexNow didn't accept the URLs; the next run offers them again.
 on:
-  push:
-    branches:
-      - main
-  workflow_dispatch: # Allows manual trigger from GitHub UI
+  deployment_status:
+  workflow_dispatch:
+  # Daily safety net: retries URLs IndexNow didn't accept (a new key still being verified, an outage). With nothing
+  # changed it submits nothing. It also keeps the saved fingerprints from expiring (90 days).
+  schedule:
+    - cron: "41 3 * * *"
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: indexnow
+  cancel-in-progress: false
 
 jobs:
-  index-now:
+  submit:
+    # Forks don't submit protectedshare.me's pages.
+    if: >-
+      github.repository == 'KunalSiyag/protectedshare' &&
+      (github.event_name != 'deployment_status' ||
+      (github.event.deployment_status.state == 'success' && github.event.deployment.environment == 'Production'))
     runs-on: ubuntu-latest
+    # Up to 30 minutes of waiting while Bing verifies a new key (--verify-retries 6, five minutes apart).
+    timeout-minutes: 45
+
     steps:
-      - name: Checkout Code
+      - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Set up Python
-        uses: actions/setup-python@v5
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
         with:
-          python-version: "3.11"
+          node-version: 22
 
-      - name: Run IndexNow Submission
-        run: python3 index_now.py
+      # actions/cache doesn't serve deployment_status events (no branch ref), so the fingerprints travel as an artifact
+      # of an earlier run. A run that IndexNow refused saves the hashes it started from, so any finished run's artifact
+      # will do; skipped runs (every Preview deployment makes one) have none. No artifact (the first run) means every
+      # indexable page is submitted once.
+      - name: Restore the last fingerprints
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for id in $(gh run list --repo "$GITHUB_REPOSITORY" --workflow index-now.yml --limit 100 --json databaseId,conclusion --jq '.[] | select(.conclusion != "" and .conclusion != "skipped") | .databaseId'); do
+            if gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id/artifacts" --jq '.artifacts[] | select(.name == "indexnow-state" and .expired == false) | .id' | grep -q .; then
+              gh run download "$id" --repo "$GITHUB_REPOSITORY" --name indexnow-state --dir . && echo "Fingerprints restored from run $id"
+              break
+            fi
+          done
+          [ -f .indexnow-state.json ] || echo "No earlier fingerprints: this run submits every indexable sitemap page once"
+
+      - name: Let the production domain move to the new deployment
+        if: github.event_name == 'deployment_status'
+        run: sleep 30
+
+      - name: Submit changed pages
+        run: node scripts/indexnow.mjs --state .indexnow-state.json --verify-retries 6
+
+      - name: Save the fingerprints
+        if: always() && hashFiles('.indexnow-state.json') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: indexnow-state
+          path: .indexnow-state.json
+          include-hidden-files: true
+          retention-days: 90
+          if-no-files-found: ignore
