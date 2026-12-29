@@ -1,6 +1,7 @@
 /**
  * Self-healing schema. Mirrors schema.sql + migrations/0005_v2.sql, 0006_security.sql,
- * 0007_r2_limits_stats_reports.sql, 0008_push.sql, 0009_drop_budget.sql and 0010_email_budget.sql
+ * 0007_r2_limits_stats_reports.sql, 0008_push.sql, 0009_drop_budget.sql, 0010_email_budget.sql
+ * and 0011_presence_index.sql
  * so a Worker pointed at an older D1 database upgrades it on first use. Runs once per isolate.
  */
 
@@ -119,7 +120,8 @@ const CREATE_STATEMENTS = [
     updated_at INTEGER NOT NULL,
     PRIMARY KEY (room_id, client_id)
   )`,
-  `CREATE INDEX IF NOT EXISTS idx_chat_room_presence_room_id ON chat_room_presence (room_id, last_seen)`,
+  // 0011: that index doubled every heartbeat write; the primary key already finds a room's rows.
+  `DROP INDEX IF EXISTS idx_chat_room_presence_room_id`,
   `CREATE TABLE IF NOT EXISTS chat_rooms (
     room_id TEXT PRIMARY KEY,
     auth_hash TEXT NOT NULL,

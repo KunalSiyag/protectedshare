@@ -522,8 +522,8 @@ app.post("/api/inquiries", async (c) => {
   return c.json({ success: true, id }, 201);
 });
 
-const scheduled: ExportedHandlerScheduledHandler<Bindings> = async (_event, env) => {
-  await runScheduledPurge(env);
+const scheduled: ExportedHandlerScheduledHandler<Bindings> = async (event, env) => {
+  await runScheduledPurge(env, event.scheduledTime);
   await purgeClosedWatchers(env.DB);
   await sendWaitingSummary(env);
 };

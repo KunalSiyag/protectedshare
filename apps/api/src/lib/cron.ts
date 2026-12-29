@@ -3,11 +3,11 @@ import { nowEpochSeconds } from "./env";
 import { deleteDropObjects, sweepOrphanDropObjects } from "./drop-storage";
 import { CHUNK_SIZE_SQL, R2_OPS_RETENTION_DAYS } from "./drop-budget";
 import { EMAIL_DAILY_RETENTION_DAYS } from "./email-budget";
+import { abandonedBefore } from "./presence";
 import { ensureSchema } from "./schema";
 import { USAGE_RETENTION_DAYS, utcDay } from "./usage";
 
 /** Must match routes/chat.ts. */
-const CHAT_PRESENCE_TTL_MS = 45_000;
 const CHAT_DELETION_RETENTION_MS = 10 * 60 * 1000;
 const CHAT_ROOM_IDLE_RETENTION_MS = 7 * 24 * 60 * 60 * 1000;
 /** Receipts outlive their share by 30 days so "My links" can still show the outcome. */
@@ -22,7 +22,7 @@ const DAY_MS = 24 * 60 * 60 * 1000;
  * Scheduled purge. Each statement runs on its own so a missing table (a database
  * that has not seen the v2 schema yet) cannot stop the others.
  */
-export async function runScheduledPurge(env: Bindings): Promise<void> {
+export async function runScheduledPurge(env: Bindings, scheduledAt = Date.now()): Promise<void> {
   await ensureSchema(env.DB);
   const now = nowEpochSeconds();
   const nowMs = Date.now();
@@ -50,9 +50,10 @@ export async function runScheduledPurge(env: Bindings): Promise<void> {
     ["DELETE FROM drop_chunks WHERE drop_id NOT IN (SELECT id FROM drops)", []],
     ["DELETE FROM drop_sessions WHERE expires_at <= ? OR drop_id NOT IN (SELECT id FROM drops)", [now]],
     ["DELETE FROM share_receipts WHERE expires_at <= ?", [now - RECEIPT_RETENTION_SECONDS]],
-    ["DELETE FROM chat_room_presence WHERE last_seen < ?", [nowMs - CHAT_PRESENCE_TTL_MS]],
-    // Zero-retention: messages of rooms nobody is present in.
-    ["DELETE FROM chat_messages WHERE room_id NOT IN (SELECT DISTINCT room_id FROM chat_room_presence)", []],
+    ["DELETE FROM chat_room_presence WHERE last_seen < ?", [abandonedBefore(scheduledAt)]],
+    // Zero-retention: messages of rooms nobody is present in. Skipped by the run right after the
+    // daily limit reset: a tab that joined while writes were refused has no presence row yet.
+    ["DELETE FROM chat_messages WHERE ? > 0 AND room_id NOT IN (SELECT DISTINCT room_id FROM chat_room_presence)", [abandonedBefore(scheduledAt)]],
     ["DELETE FROM chat_messages WHERE expires_at IS NOT NULL AND expires_at <= ?", [nowMs]],
     ["DELETE FROM chat_deletions WHERE deleted_at < ?", [nowMs - CHAT_DELETION_RETENTION_MS]],
     [

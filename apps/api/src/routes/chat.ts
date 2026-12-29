@@ -16,13 +16,10 @@ import {
 } from "@protectedshare/contracts";
 import { type AppContext, type AppEnv, BASE64_URL_PATTERN, jsonError, readJsonBody } from "../lib/env";
 import { authFailed, authKey, limit, lockedOut, lockedUntilColumn } from "../lib/limits";
+import { CHAT_PRESENCE_TTL_MS, CHAT_TYPING_TTL_MS, PRESENCE_BEAT_SQL, purgeRoomIfAbandoned } from "../lib/presence";
 import { timingSafeEqual, verifyToken } from "../lib/tokens";
 import { recordUsage } from "../lib/usage";
 
-/** Clients beat every 15 s; three missed beats and they count as gone. */
-const CHAT_PRESENCE_TTL_MS = 45_000;
-/** A typing flag is only trusted while its row is this fresh, so a closed tab stops "typing" quickly. */
-const CHAT_TYPING_TTL_MS = 20_000;
 /** Deletion/burn events are kept this long so reconnecting streams can replay them. */
 const CHAT_DELETION_RETENTION_MS = 10 * 60 * 1000;
 /** Sentinel message id in chat_deletions marking a burned room. */
@@ -181,7 +178,7 @@ async function fetchChatPresence(db: D1Database, roomId: string, now: number): P
   const presence = await countChatPresence(db, roomId, now);
   // Zero-retention: purge all messages the moment a room goes empty.
   if (presence.onlineCount === 0) {
-    await db.prepare("DELETE FROM chat_messages WHERE room_id = ?").bind(roomId).run();
+    await purgeRoomIfAbandoned(db, roomId, now);
   }
   return presence;
 }
@@ -197,15 +194,8 @@ async function updateChatPresence(
       .bind(roomId, request.clientId)
       .run();
   } else {
-    await db.prepare(
-      `INSERT INTO chat_room_presence (room_id, client_id, last_seen, is_typing, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?)
-       ON CONFLICT(room_id, client_id) DO UPDATE SET
-         last_seen = excluded.last_seen,
-         is_typing = excluded.is_typing,
-         updated_at = excluded.updated_at`
-    )
-      .bind(roomId, request.clientId, now, request.isTyping ? 1 : 0, now, now)
+    await db.prepare(PRESENCE_BEAT_SQL)
+      .bind(roomId, request.clientId, now, request.isTyping ? 1 : 0)
       .run();
   }
   return fetchChatPresence(db, roomId, now);
