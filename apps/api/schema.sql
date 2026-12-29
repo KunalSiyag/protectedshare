@@ -257,3 +257,10 @@ CREATE TABLE IF NOT EXISTS email_waiting (
   count INTEGER NOT NULL DEFAULT 0,
   since INTEGER NOT NULL                      -- epoch seconds: when the oldest of them arrived
 );
+
+-- The newest migration the Worker's runtime schema pass has applied (src/lib/schema.ts). One row,
+-- written by the Worker: while it is current, a new Worker instance reads it and changes nothing.
+CREATE TABLE IF NOT EXISTS schema_version (
+  id INTEGER PRIMARY KEY CHECK (id = 1),
+  version INTEGER NOT NULL
+);
