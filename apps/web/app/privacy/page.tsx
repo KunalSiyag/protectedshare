@@ -386,7 +386,7 @@ export default function PrivacyPage() {
                 },
                 {
                   what: "Chat",
-                  how: "Messages are deleted once nobody is left in the room (on the room's next request, or by the 30-minute job), when their disappearing timer runs out, or when someone burns the room. A presence entry is removed when you leave. If a tab closes without leaving, it stops counting within about 75 seconds, and after 3 minutes it no longer keeps the room's messages. The 30-minute job then deletes the entry. A room's auth record is forgotten after 7 idle days.",
+                  how: "Messages are deleted when the last person leaves or closes the room, when their disappearing timer runs out, or when someone burns the room. Your presence entry is removed when you leave. If a tab drops off without leaving (a crash or a lost connection), it stops counting within about 75 seconds, and the 30-minute job deletes its entry, and the messages of a room where nobody has been heard from for 3 minutes. A room's auth record is forgotten after 7 idle days.",
                 },
                 {
                   what: "Receipts",

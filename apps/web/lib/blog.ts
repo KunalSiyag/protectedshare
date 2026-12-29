@@ -1086,7 +1086,7 @@ If you want to send a note to someone rather than keep it, use a [secure note](/
       "How signup-free encrypted chat rooms work, where the room key lives, what the server can still see, and what makes a temporary chat private.",
     category: "Privacy",
     publishedAt: "2026-08-21",
-    updatedAt: "2026-10-14",
+    updatedAt: "2026-12-29",
     related: [
       "how-zero-knowledge-encrypted-notes-work",
       "self-destructing-messages-explained",
@@ -1118,7 +1118,7 @@ Encryption hides the content, not the fact that a conversation is happening. The
 
 ## Temporary by design
 
-Private chat rooms are most useful when they don't build up history. In ProtectedShare's chat, messages are deleted once the room is empty (on the room's next request, or by a cleanup job within 30 minutes), when a message's own disappearing timer runs out, or when anyone in the room burns it. Images and files travel inside the encrypted messages.
+Private chat rooms are most useful when they don't build up history. In ProtectedShare's chat, messages are deleted once everyone has left the room (or by a cleanup job within about 35 minutes if the last tab drops off without leaving), when a message's own disappearing timer runs out, or when anyone in the room burns it. Images and files travel inside the encrypted messages.
 
 ## When to use something else
 
