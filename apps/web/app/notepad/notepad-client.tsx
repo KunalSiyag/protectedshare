@@ -136,15 +136,21 @@ export default function NotepadClient() {
   }, [session]);
 
   // Periodic Heartbeat for cloud workspaces to see active users count
+  const cloudUsername = session?.storageMode === "cloud" ? session.username : null;
+  const cloudPassword = session?.storageMode === "cloud" ? session.password : null;
   useEffect(() => {
-    if (!session || session.storageMode !== "cloud") {
+    if (cloudUsername === null || cloudPassword === null) {
       setActiveOtherUsersCount(0);
       return;
     }
 
+    let lastBeat = 0;
     const runHeartbeat = async () => {
+      // Every 30 s while visible, every 45 s or so while hidden (the server counts a tab for 75 s).
+      if (Date.now() - lastBeat < (document.hidden ? 40_000 : 25_000)) return;
+      lastBeat = Date.now();
       try {
-        const count = await sendWorkspaceHeartbeat(session.username, session.password, clientId);
+        const count = await sendWorkspaceHeartbeat(cloudUsername, cloudPassword, clientId);
         setActiveOtherUsersCount(count);
       } catch (err) {
         console.error("Heartbeat error:", err);
@@ -154,10 +160,9 @@ export default function NotepadClient() {
     // Run immediately
     void runHeartbeat();
 
-    // Poll every 15 seconds
     const interval = setInterval(runHeartbeat, 15000);
     return () => clearInterval(interval);
-  }, [session, clientId]);
+  }, [cloudUsername, cloudPassword, clientId]);
 
   const handleFontChange = (font: "mono" | "sans") => {
     setEditorFont(font);
@@ -285,8 +290,9 @@ export default function NotepadClient() {
     }
   };
 
-  const persistNotes = useCallback(async (nextNotes: WorkspaceNote[]) => {
-    if (!session) return;
+  /** False when the save failed. With `keepOnFailure` the typed text stays in the open notepad. */
+  const persistNotes = useCallback(async (nextNotes: WorkspaceNote[], keepOnFailure = false) => {
+    if (!session) return false;
 
     if (session.storageMode === "local") {
       await saveWorkspaceNotesLocal(session.username, session.password, nextNotes);
@@ -353,13 +359,18 @@ export default function NotepadClient() {
           } catch (saveErr: unknown) {
             const message = saveErr instanceof Error ? saveErr.message : "Failed to save merged notes.";
             toast({ title: "Couldn't save", description: message, tone: "danger" });
+            if (keepOnFailure) setSession({ ...session, notes: mergedNotes, lastKnownUpdatedAt: err.updatedAt });
+            return false;
           }
         } else {
-          const message = err instanceof Error ? err.message : "Failed to save notes.";
+          const message = describeRequestFailure(err, "Failed to save notes.");
           toast({ title: "Couldn't save", description: message, tone: "danger" });
+          if (keepOnFailure) setSession({ ...session, notes: nextNotes });
+          return false;
         }
       }
     }
+    return true;
   }, [session, toast]);
 
   const handleCreateNote = async () => {
@@ -398,7 +409,7 @@ export default function NotepadClient() {
       )
       .sort((first, second) => second.updatedAt - first.updatedAt);
 
-    await persistNotes(nextNotes);
+    if (!(await persistNotes(nextNotes, true))) return;
     setStatus("Saved");
     setTimeout(() => setStatus(null), 1200);
   }, [session, selectedNoteId, editTitle, editBody, persistNotes]);

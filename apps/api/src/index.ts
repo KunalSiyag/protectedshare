@@ -3,6 +3,8 @@ import { cors } from "hono/cors";
 import { WORKSPACE_TOKEN_HEADER, type HealthCheck } from "@protectedshare/contracts";
 import { type AppEnv, type Bindings, createId, jsonError, nowEpochSeconds, readJsonBody } from "./lib/env";
 import { ensureSchema } from "./lib/schema";
+import { busyResponse } from "./lib/busy";
+import { NOTEPAD_ABANDONED_AFTER_S, NOTEPAD_BEAT_SQL, NOTEPAD_OTHERS_SQL, NOTEPAD_PRESENCE_TTL_S } from "./lib/presence";
 import { runScheduledPurge } from "./lib/cron";
 import { MAX_INQUIRY_BODY_BYTES, emailInquiry, isValidEmail } from "./lib/inquiries";
 import {
@@ -45,6 +47,11 @@ app.use(
     maxAge: 600,
   })
 );
+
+app.onError((error, c) => {
+  console.error(error);
+  return busyResponse(error) ?? c.text("Internal Server Error", 500);
+});
 
 // Self-healing schema (once per isolate) and no caching of API responses.
 app.use("/api/*", async (c, next) => {
@@ -95,36 +102,52 @@ type WorkspaceRow = {
   created_at: number;
 };
 
-// Helper to ensure the workspaces D1 table exists dynamically (self-healing database schema)
-async function ensureWorkspacesTable(db: any): Promise<void> {
-  await db.prepare(`
-    CREATE TABLE IF NOT EXISTS workspaces (
-      username TEXT PRIMARY KEY,
-      password_proof TEXT NOT NULL,
-      verifier_blob TEXT NOT NULL,
-      verifier_iv TEXT NOT NULL,
-      verifier_salt TEXT NOT NULL,
-      vault_blob TEXT NOT NULL,
-      vault_iv TEXT NOT NULL,
-      vault_salt TEXT NOT NULL,
-      updated_at INTEGER NOT NULL,
-      created_at INTEGER NOT NULL
-    )
-  `).run();
+// The notepad tables are created on the first notepad request an isolate serves. A refused CREATE is
+// not fatal: the queries that follow fail by themselves if a table really is missing.
+let workspacesReady = false;
+let workspaceSessionsReady = false;
+
+async function ensureWorkspacesTable(db: D1Database): Promise<void> {
+  if (workspacesReady) return;
+  try {
+    await db.prepare(`
+      CREATE TABLE IF NOT EXISTS workspaces (
+        username TEXT PRIMARY KEY,
+        password_proof TEXT NOT NULL,
+        verifier_blob TEXT NOT NULL,
+        verifier_iv TEXT NOT NULL,
+        verifier_salt TEXT NOT NULL,
+        vault_blob TEXT NOT NULL,
+        vault_iv TEXT NOT NULL,
+        vault_salt TEXT NOT NULL,
+        updated_at INTEGER NOT NULL,
+        created_at INTEGER NOT NULL
+      )
+    `).run();
+    workspacesReady = true;
+  } catch (error) {
+    console.error("Couldn't ensure the notepad table:", error);
+  }
 }
 
-async function ensureWorkspaceSessionsTable(db: any): Promise<void> {
-  await db.prepare(`
-    CREATE TABLE IF NOT EXISTS workspace_sessions (
-      username TEXT NOT NULL,
-      client_id TEXT NOT NULL,
-      last_seen INTEGER NOT NULL,
-      PRIMARY KEY (username, client_id)
-    )
-  `).run();
-  await db.prepare(`
-    CREATE INDEX IF NOT EXISTS idx_workspace_sessions_last_seen ON workspace_sessions (last_seen)
-  `).run();
+async function ensureWorkspaceSessionsTable(db: D1Database): Promise<void> {
+  if (workspaceSessionsReady) return;
+  try {
+    await db.batch([
+      db.prepare(`
+        CREATE TABLE IF NOT EXISTS workspace_sessions (
+          username TEXT NOT NULL,
+          client_id TEXT NOT NULL,
+          last_seen INTEGER NOT NULL,
+          PRIMARY KEY (username, client_id)
+        )
+      `),
+      db.prepare("CREATE INDEX IF NOT EXISTS idx_workspace_sessions_last_seen ON workspace_sessions (last_seen)"),
+    ]);
+    workspaceSessionsReady = true;
+  } catch (error) {
+    console.error("Couldn't ensure the notepad sessions table:", error);
+  }
 }
 
 // Workspace API handler functions for both /api/workspaces and /api/workspace
@@ -195,7 +218,7 @@ const handleCreateWorkspace = async (c: Context<{ Bindings: Bindings }>) => {
       .run();
   } catch (err: unknown) {
     console.error("Failed to create notepad:", err);
-    return jsonError("Couldn't create the notepad. Try again in a moment.", "DATABASE_ERROR", 500);
+    return busyResponse(err) ?? jsonError("Couldn't create the notepad. Try again in a moment.", "DATABASE_ERROR", 500);
   }
 
   return c.json({ success: true, username }, 201);
@@ -307,7 +330,7 @@ const handleUpdateWorkspace = async (c: Context<{ Bindings: Bindings }>) => {
       .run();
   } catch (err: unknown) {
     console.error("Failed to save notepad:", err);
-    return jsonError("Couldn't save the notepad. Try again in a moment.", "DATABASE_ERROR", 500);
+    return busyResponse(err) ?? jsonError("Couldn't save the notepad. Try again in a moment.", "DATABASE_ERROR", 500);
   }
 
   return c.json({ success: true, updatedAt });
@@ -345,7 +368,7 @@ const handleDeleteWorkspace = async (c: Context<{ Bindings: Bindings }>) => {
       .run();
   } catch (err: unknown) {
     console.error("Failed to delete notepad:", err);
-    return jsonError("Couldn't delete the notepad. Try again in a moment.", "DATABASE_ERROR", 500);
+    return busyResponse(err) ?? jsonError("Couldn't delete the notepad. Try again in a moment.", "DATABASE_ERROR", 500);
   }
 
   return c.json({ success: true });
@@ -365,7 +388,6 @@ const handleWorkspaceHeartbeat = async (c: Context<{ Bindings: Bindings }>) => {
 
   await ensureWorkspaceSessionsTable(c.env.DB);
   await ensureWorkspacesTable(c.env.DB);
-
   // Verify ownership
   const row = await c.env.DB.prepare(
     "SELECT password_proof FROM workspaces WHERE username = ?"
@@ -385,29 +407,23 @@ const handleWorkspaceHeartbeat = async (c: Context<{ Bindings: Bindings }>) => {
   const now = nowEpochSeconds();
 
   try {
-    // Cleanup sessions older than 30 seconds
-    await c.env.DB.prepare("DELETE FROM workspace_sessions WHERE last_seen < ?")
-      .bind(now - 30)
-      .run();
-
-    // Register/update current session
-    await c.env.DB.prepare(
-      "INSERT OR REPLACE INTO workspace_sessions (username, client_id, last_seen) VALUES (?, ?, ?)"
-    )
-      .bind(username, body.clientId, now)
-      .run();
+    // Register this session; a fresh one is left as it is. Stale ones are cleared when something is written.
+    const beat = await c.env.DB.prepare(NOTEPAD_BEAT_SQL).bind(username, body.clientId, now).run();
+    if (beat.meta.changes > 0) {
+      await c.env.DB.prepare("DELETE FROM workspace_sessions WHERE last_seen < ?")
+        .bind(now - NOTEPAD_ABANDONED_AFTER_S)
+        .run();
+    }
 
     // Get other active users count
-    const { count } = await c.env.DB.prepare(
-      "SELECT COUNT(*) as count FROM workspace_sessions WHERE username = ? AND client_id != ?"
-    )
-      .bind(username, body.clientId)
+    const { count } = await c.env.DB.prepare(NOTEPAD_OTHERS_SQL)
+      .bind(username, body.clientId, now - NOTEPAD_PRESENCE_TTL_S)
       .first<{ count: number }>() || { count: 0 };
 
     return c.json({ success: true, activeOtherUsers: count });
   } catch (err: unknown) {
     console.error("Notepad heartbeat failed:", err);
-    return jsonError("Heartbeat failed. Try again in a moment.", "DATABASE_ERROR", 500);
+    return busyResponse(err) ?? jsonError("Heartbeat failed. Try again in a moment.", "DATABASE_ERROR", 500);
   }
 };
 
@@ -453,7 +469,7 @@ const handleMigratePasswordProof = async (c: Context<{ Bindings: Bindings }>) =>
       .run();
   } catch (err: unknown) {
     console.error("Failed to upgrade notepad password proof:", err);
-    return jsonError("Couldn't update the notepad. Try again in a moment.", "DATABASE_ERROR", 500);
+    return busyResponse(err) ?? jsonError("Couldn't update the notepad. Try again in a moment.", "DATABASE_ERROR", 500);
   }
 
   return c.json({ success: true });
@@ -511,7 +527,7 @@ app.post("/api/inquiries", async (c) => {
       .run();
   } catch (error: unknown) {
     console.error("Failed to save inquiry:", error);
-    return jsonError("Failed to save inquiry.", "DATABASE_ERROR", 500);
+    return busyResponse(error) ?? jsonError("Failed to save inquiry.", "DATABASE_ERROR", 500);
   }
 
   // Every message is stored. The email goes out within the daily email budget (lib/email-budget.ts),

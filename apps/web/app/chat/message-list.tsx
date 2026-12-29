@@ -655,7 +655,7 @@ const MessageRow = memo(function MessageRow({
 
         {failed ? (
           <div className="mt-1 flex items-center gap-2 text-meta text-danger" role="alert">
-            <span>Not sent.</span>
+            <span>{message.error ? `Not sent. ${message.error}` : "Not sent."}</span>
             <button type="button" onClick={() => actions.onRetry(message)} className="font-semibold underline-offset-2 outline-none hover:underline focus-visible:underline">
               Retry
             </button>

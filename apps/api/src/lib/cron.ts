@@ -2,8 +2,9 @@ import type { Bindings } from "./env";
 import { nowEpochSeconds } from "./env";
 import { deleteDropObjects, sweepOrphanDropObjects } from "./drop-storage";
 import { CHUNK_SIZE_SQL, R2_OPS_RETENTION_DAYS } from "./drop-budget";
+import { ROOM_TOUCH_MS } from "./chat-sql";
 import { EMAIL_DAILY_RETENTION_DAYS } from "./email-budget";
-import { abandonedBefore } from "./presence";
+import { abandonedBefore, NOTEPAD_ABANDONED_AFTER_S } from "./presence";
 import { ensureSchema } from "./schema";
 import { USAGE_RETENTION_DAYS, utcDay } from "./usage";
 
@@ -30,8 +31,8 @@ export async function runScheduledPurge(env: Bindings, scheduledAt = Date.now())
   const purgedDrops: Array<{ id: string; chunkCount: number }> = [];
   const statements: Array<[string, unknown[], "drops"?]> = [
     ["DELETE FROM notes WHERE expires_at <= ?", [now]],
-    // Notepad check-ins (random per-tab id + last seen) older than a minute.
-    ["DELETE FROM workspace_sessions WHERE last_seen < ?", [now - 60]],
+    // Notepad check-ins (random per-tab id + last seen) that stopped.
+    ["DELETE FROM workspace_sessions WHERE last_seen < ?", [now - NOTEPAD_ABANDONED_AFTER_S]],
     ["DELETE FROM secrets WHERE expires_at <= ?", [now]],
     ["DELETE FROM requests WHERE expires_at <= ?", [now]],
     [
@@ -58,7 +59,8 @@ export async function runScheduledPurge(env: Bindings, scheduledAt = Date.now())
     ["DELETE FROM chat_deletions WHERE deleted_at < ?", [nowMs - CHAT_DELETION_RETENTION_MS]],
     [
       "DELETE FROM chat_rooms WHERE last_active_at < ? AND room_id NOT IN (SELECT DISTINCT room_id FROM chat_room_presence)",
-      [nowMs - CHAT_ROOM_IDLE_RETENTION_MS],
+      // last_active_at trails real use by up to ROOM_TOUCH_MS.
+      [nowMs - CHAT_ROOM_IDLE_RETENTION_MS - ROOM_TOUCH_MS],
     ],
     ["DELETE FROM auth_lockouts WHERE until <= ?", [now]],
     ["DELETE FROM abuse_reports WHERE created_at <= ?", [now - REPORT_RETENTION_SECONDS]],

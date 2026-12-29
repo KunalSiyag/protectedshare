@@ -10,6 +10,7 @@ import {
   type ShareKind,
 } from "@protectedshare/contracts";
 import { type AppEnv, type Bindings, createId, isValidId, jsonError, notifyEmail, nowEpochSeconds, readJsonBody } from "../lib/env";
+import { busyResponse } from "../lib/busy";
 import { deleteDropObjects } from "../lib/drop-storage";
 import { sendOperatorEmail } from "../lib/email-budget";
 import { escapeHtml, singleLine } from "../lib/inquiries";
@@ -116,7 +117,7 @@ reportsRoutes.post("/api/reports", async (c) => {
       .run();
   } catch (error) {
     console.error("Failed to save abuse report:", error);
-    return jsonError("Couldn't save the report. Try again in a moment.", "DATABASE_ERROR", 500);
+    return busyResponse(error) ?? jsonError("Couldn't save the report. Try again in a moment.", "DATABASE_ERROR", 500);
   }
 
   // Every report is stored; the email goes out within the daily email budget (lib/email-budget.ts),

@@ -94,7 +94,7 @@ async function errorFromResponse(response: Response, fallback: string): Promise<
   const { message, code } = await readError(response);
   if (!code) return new DropError("network", "The server didn't answer properly. Trying again usually fixes this.", response.status);
   // A storage or daily cap (the API's spending guard). Retrying now can't help, so it isn't retried.
-  if (code === "DROP_CAPACITY") return new DropError("capacity", message ?? "File drop is at capacity right now. Try again later.", response.status);
+  if (code === "DROP_CAPACITY" || code === "SERVICE_BUSY") return new DropError("capacity", message ?? "File drop is at capacity right now. Try again later.", response.status);
   if (code === "DOWNLOAD_TOKEN_REQUIRED" || code === "INVALID_DOWNLOAD_TOKEN") {
     return new DropError("session_expired", "This download's hour-long window closed before every piece arrived.", response.status);
   }
@@ -305,7 +305,7 @@ function putChunk(
       // The server already has this chunk: an earlier attempt landed even though its answer never
       // arrived. The server stores each index once, so that counts as uploaded.
       if (code === "CHUNK_ALREADY_STORED") return resolve();
-      if (code === "DROP_CAPACITY") return reject(new DropError("capacity", message ?? "File drop is at capacity right now. Try again later.", xhr.status));
+      if (code === "DROP_CAPACITY" || code === "SERVICE_BUSY") return reject(new DropError("capacity", message ?? "File drop is at capacity right now. Try again later.", xhr.status));
       if (xhr.status === 413) return reject(new DropError("too_large", message ?? "A chunk was too large for the server.", 413));
       if (xhr.status === 404) return reject(new DropError("not_found", "The upload expired on the server. Start again.", 404));
       reject(new DropError("server", message ?? `Upload failed (${xhr.status}).`, xhr.status));

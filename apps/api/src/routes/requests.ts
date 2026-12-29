@@ -18,6 +18,7 @@ import {
   readJsonBody,
   rejectShareExpiry,
 } from "../lib/env";
+import { busyResponse } from "../lib/busy";
 import { authFailed, createFloodGuard, limit } from "../lib/limits";
 import { createReceipt, recordReceiptEvent } from "../lib/receipts";
 import { verifyToken } from "../lib/tokens";
@@ -68,8 +69,8 @@ requestsRoutes.post("/api/requests", async (c) => {
   let id: string;
   try {
     id = await generateUniqueId(db, "requests", 10);
-  } catch {
-    return jsonError("Unable to generate a unique link. Please try again.", "ID_GENERATION_FAILED", 503);
+  } catch (error) {
+    return busyResponse(error) ?? jsonError("Unable to generate a unique link. Please try again.", "ID_GENERATION_FAILED", 503);
   }
   await db.prepare(
     `INSERT INTO requests (id, public_key, label_blob, label_iv, inbox_hash, respond_hash, expires_at, created_at)
