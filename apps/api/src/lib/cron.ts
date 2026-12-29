@@ -52,8 +52,9 @@ export async function runScheduledPurge(env: Bindings, scheduledAt = Date.now())
     ["DELETE FROM drop_sessions WHERE expires_at <= ? OR drop_id NOT IN (SELECT id FROM drops)", [now]],
     ["DELETE FROM share_receipts WHERE expires_at <= ?", [now - RECEIPT_RETENTION_SECONDS]],
     ["DELETE FROM chat_room_presence WHERE last_seen < ?", [abandonedBefore(scheduledAt)]],
-    // Zero-retention: messages of rooms nobody is present in. Skipped by the run right after the
-    // daily limit reset: a tab that joined while writes were refused has no presence row yet.
+    // Zero-retention: messages of rooms nobody is present in. Skipped by a run in the five minutes
+    // after the daily limit reset, when a tab that joined while writes were refused may have no
+    // presence row yet. The 00:05 run is the first after it.
     ["DELETE FROM chat_messages WHERE ? > 0 AND room_id NOT IN (SELECT DISTINCT room_id FROM chat_room_presence)", [abandonedBefore(scheduledAt)]],
     ["DELETE FROM chat_messages WHERE expires_at IS NOT NULL AND expires_at <= ?", [nowMs]],
     ["DELETE FROM chat_deletions WHERE deleted_at < ?", [nowMs - CHAT_DELETION_RETENTION_MS]],
@@ -68,7 +69,7 @@ export async function runScheduledPurge(env: Bindings, scheduledAt = Date.now())
     ["DELETE FROM r2_ops_daily WHERE day < ?", [utcDay(nowMs - R2_OPS_RETENTION_DAYS * DAY_MS)]],
     ["DELETE FROM email_daily WHERE day < ?", [utcDay(nowMs - EMAIL_DAILY_RETENTION_DAYS * DAY_MS)]],
   ];
-  // Once a day (the 00:00 UTC run), recount the file-drop storage total. The triggers keep it
+  // Once a day (the 00:05 UTC run), recount the file-drop storage total. The triggers keep it
   // exact; this only corrects a chunk written while the schema was first being set up.
   const runAt = new Date(nowMs);
   if (runAt.getUTCHours() === 0 && runAt.getUTCMinutes() < 30) {

@@ -1,6 +1,7 @@
+import { readFileSync } from "node:fs";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { runScheduledPurge } from "../src/lib/cron";
-import { PRESENCE_BEAT_SQL, purgeRoomIfAbandoned } from "../src/lib/presence";
+import { abandonedBefore, PRESENCE_BEAT_SQL, purgeRoomIfAbandoned } from "../src/lib/presence";
 import { type Api, jsonInit, startApi } from "./helpers";
 
 const NOON = Date.parse("2026-12-30T12:00:00Z");
@@ -136,9 +137,19 @@ describe("chat presence", () => {
     expect(await messageCount(api, "stale")).toBe(1);
     expect(await messageCount(api, "joinedDuringOutage")).toBe(1);
 
-    await runScheduledPurge(env, JUST_AFTER_RESET + 30 * 60_000);
+    await addPresence(api, "live", "b", JUST_AFTER_RESET + 4 * 60_000);
+    await addMessage(api, "live");
+    await runScheduledPurge(env, JUST_AFTER_RESET + 5 * 60_000);
     expect(await messageCount(api, "stale")).toBe(0);
     expect(await messageCount(api, "joinedDuringOutage")).toBe(0);
+    expect(await messageCount(api, "live")).toBe(1);
+  });
+
+  it("is scheduled so that no run lands while the reset grace holds the purge back", () => {
+    const config = readFileSync(new URL("../wrangler.toml", import.meta.url), "utf8");
+    const minutes = /^crons = \["([\d,]+) \* \* \* \*"\]$/m.exec(config)![1].split(",").map(Number);
+    expect(minutes).toEqual([5, 35]);
+    for (const minute of minutes) expect(abandonedBefore(JUST_AFTER_RESET + minute * 60_000)).toBeGreaterThan(0);
   });
 
   it("keeps messages when presence writes are refused", async () => {

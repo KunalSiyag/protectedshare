@@ -377,7 +377,7 @@ inboxToken  = HKDF-SHA256(SHA-256(priv), zero salt, info = "ps/v2/inbox")`}
                 ["Disappearing", "Per-message expiry from 5 seconds to 7 days, enforced by the server when reading and by the purge job."],
                 ["Burn room", "Deletes every message, the presence rows and the room record at once."],
                 ["Limits", "30 joins and 120 messages a minute per room. More than 10 wrong keys or passwords in a minute lock the room for 10 minutes. The server can't tell a password room from a key room, so both kinds lock."],
-                ["Purge on empty", "A member stops counting as present when they leave, or 15 seconds after their last heartbeat. Stale presence rows, and the messages of a room nobody is present in, are deleted on the room's next request or by the 30-minute cleanup job, whichever comes first. Claimed rooms are forgotten after 7 idle days."],
+                ["Purge on empty", "A member stops counting as present when they leave, or within about 75 seconds of their last heartbeat. Once the last member has left, or nobody has been heard from for 3 minutes, the room's messages are deleted on its next request or by the 30-minute cleanup job, whichever comes first. The cleanup job also removes stale presence rows. Claimed rooms are forgotten after 7 idle days."],
               ]}
             />
             <p>
@@ -627,8 +627,8 @@ inboxToken  = HKDF-SHA256(SHA-256(priv), zero salt, info = "ps/v2/inbox")`}
                 ["Usage counts", "After 400 days. One row per day and kind, no ids."],
                 ["Chat messages", "Once the room is empty (on its next request, or within 30 minutes), at the message's own expiry, on delete, or when the room is burned."],
                 ["Chat rooms (claimed)", "After 7 idle days. Deletion markers after 10 minutes."],
-                ["Chat presence", "When the member leaves. Otherwise it stops counting 15 seconds after the last heartbeat, and the row is deleted on the room's next request or within 30 minutes."],
-                ["Notepad workspaces", "When you delete the workspace. Open-tab check-ins are deleted on the next check-in once they're 30 seconds old."],
+                ["Chat presence", "When the member leaves. Otherwise it stops counting within about 75 seconds of the last heartbeat, and the cleanup job deletes the row within about 35 minutes."],
+                ["Notepad workspaces", "When you delete the workspace. Open-tab check-ins are deleted by a later check-in or the cleanup job once they're 3 minutes old."],
                 ["Contact form messages", "Not deleted automatically. Ask and we'll remove yours."],
               ]}
             />

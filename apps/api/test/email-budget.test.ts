@@ -86,7 +86,7 @@ function carried(message: SentEmail): number {
 }
 
 async function runCron(api: Api): Promise<void> {
-  const result = await api.harness.getWorker().scheduled({ cron: "*/30 * * * *" });
+  const result = await api.harness.getWorker().scheduled({ cron: "5,35 * * * *" });
   expect(result.outcome).toBe("ok");
 }
 

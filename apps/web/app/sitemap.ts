@@ -33,8 +33,8 @@ const STATIC_ROUTES: { path: string; lastModified: string; changeFrequency: Chan
   { path: "/tools/wifi-qr-code-generator", lastModified: "2026-10-13", changeFrequency: "monthly", priority: 0.6 },
 
   // Trust and product
-  { path: "/security", lastModified: "2026-12-22", changeFrequency: "monthly", priority: 0.8 },
-  { path: "/self-host", lastModified: "2026-10-15", changeFrequency: "monthly", priority: 0.7 },
+  { path: "/security", lastModified: "2026-12-29", changeFrequency: "monthly", priority: 0.8 },
+  { path: "/self-host", lastModified: "2026-12-29", changeFrequency: "monthly", priority: 0.7 },
   { path: "/pricing", lastModified: "2026-12-17", changeFrequency: "monthly", priority: 0.6 },
 
   // Comparisons
@@ -53,7 +53,7 @@ const STATIC_ROUTES: { path: string; lastModified: string; changeFrequency: Chan
   // Company and legal
   { path: "/about", lastModified: "2026-12-17", changeFrequency: "monthly", priority: 0.5 },
   { path: "/contact", lastModified: "2026-12-17", changeFrequency: "yearly", priority: 0.4 },
-  { path: "/privacy", lastModified: "2026-12-17", changeFrequency: "monthly", priority: 0.4 },
+  { path: "/privacy", lastModified: "2026-12-29", changeFrequency: "monthly", priority: 0.4 },
   { path: "/terms", lastModified: "2026-12-22", changeFrequency: "yearly", priority: 0.3 },
   { path: "/integrations", lastModified: "2026-10-13", changeFrequency: "monthly", priority: 0.5 },
   { path: "/integrations/claude", lastModified: "2026-10-13", changeFrequency: "monthly", priority: 0.7 },
