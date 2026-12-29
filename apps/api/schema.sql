@@ -76,8 +76,6 @@ CREATE TABLE IF NOT EXISTS chat_room_presence (
   PRIMARY KEY (room_id, client_id)
 );
 
-CREATE INDEX IF NOT EXISTS idx_chat_room_presence_room_id ON chat_room_presence (room_id, last_seen);
-
 CREATE TABLE IF NOT EXISTS share_receipts (
   kind TEXT NOT NULL,               -- note | secret | drop | request
   id TEXT NOT NULL,
