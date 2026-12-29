@@ -136,15 +136,21 @@ export default function NotepadClient() {
   }, [session]);
 
   // Periodic Heartbeat for cloud workspaces to see active users count
+  const cloudUsername = session?.storageMode === "cloud" ? session.username : null;
+  const cloudPassword = session?.storageMode === "cloud" ? session.password : null;
   useEffect(() => {
-    if (!session || session.storageMode !== "cloud") {
+    if (cloudUsername === null || cloudPassword === null) {
       setActiveOtherUsersCount(0);
       return;
     }
 
+    let lastBeat = 0;
     const runHeartbeat = async () => {
+      // Every 30 s while visible, every 45 s or so while hidden (the server counts a tab for 75 s).
+      if (Date.now() - lastBeat < (document.hidden ? 40_000 : 25_000)) return;
+      lastBeat = Date.now();
       try {
-        const count = await sendWorkspaceHeartbeat(session.username, session.password, clientId);
+        const count = await sendWorkspaceHeartbeat(cloudUsername, cloudPassword, clientId);
         setActiveOtherUsersCount(count);
       } catch (err) {
         console.error("Heartbeat error:", err);
@@ -154,10 +160,9 @@ export default function NotepadClient() {
     // Run immediately
     void runHeartbeat();
 
-    // Poll every 15 seconds
     const interval = setInterval(runHeartbeat, 15000);
     return () => clearInterval(interval);
-  }, [session, clientId]);
+  }, [cloudUsername, cloudPassword, clientId]);
 
   const handleFontChange = (font: "mono" | "sans") => {
     setEditorFont(font);
@@ -228,6 +233,8 @@ export default function NotepadClient() {
   const [editTitle, setEditTitle] = useState("");
   const [editBody, setEditBody] = useState("");
   const [status, setStatus] = useState<string | null>(null);
+  // The notes a failed cloud save left in this tab only; they stay "not saved" until a save replaces them.
+  const [unsavedNotes, setUnsavedNotes] = useState<WorkspaceNote[] | null>(null);
   const [shareUrl, setShareUrl] = useState<string | null>(null);
   const [sharePassword, setSharePassword] = useState<string | null>(null);
   const [copiedField, setCopiedField] = useState<"url" | "password" | null>(null);
@@ -285,8 +292,9 @@ export default function NotepadClient() {
     }
   };
 
-  const persistNotes = useCallback(async (nextNotes: WorkspaceNote[]) => {
-    if (!session) return;
+  /** False when the save failed. With `keepOnFailure` the typed text stays in the open notepad. */
+  const persistNotes = useCallback(async (nextNotes: WorkspaceNote[], keepOnFailure = false) => {
+    if (!session) return false;
 
     if (session.storageMode === "local") {
       await saveWorkspaceNotesLocal(session.username, session.password, nextNotes);
@@ -353,13 +361,24 @@ export default function NotepadClient() {
           } catch (saveErr: unknown) {
             const message = saveErr instanceof Error ? saveErr.message : "Failed to save merged notes.";
             toast({ title: "Couldn't save", description: message, tone: "danger" });
+            if (keepOnFailure) {
+              setSession({ ...session, notes: mergedNotes, lastKnownUpdatedAt: err.updatedAt });
+              setUnsavedNotes(mergedNotes);
+            }
+            return false;
           }
         } else {
-          const message = err instanceof Error ? err.message : "Failed to save notes.";
+          const message = describeRequestFailure(err, "Failed to save notes.");
           toast({ title: "Couldn't save", description: message, tone: "danger" });
+          if (keepOnFailure) {
+            setSession({ ...session, notes: nextNotes });
+            setUnsavedNotes(nextNotes);
+          }
+          return false;
         }
       }
     }
+    return true;
   }, [session, toast]);
 
   const handleCreateNote = async () => {
@@ -398,7 +417,7 @@ export default function NotepadClient() {
       )
       .sort((first, second) => second.updatedAt - first.updatedAt);
 
-    await persistNotes(nextNotes);
+    if (!(await persistNotes(nextNotes, true))) return;
     setStatus("Saved");
     setTimeout(() => setStatus(null), 1200);
   }, [session, selectedNoteId, editTitle, editBody, persistNotes]);
@@ -830,6 +849,7 @@ export default function NotepadClient() {
   const isGuest = session.username === "guest";
   const workspaceName = isGuest ? "Scratchpad" : `@${session.username}`;
   const dirty = !!selectedNote && ((editTitle.trim() || "Untitled note") !== selectedNote.title || editBody !== selectedNote.body);
+  const unsaved = unsavedNotes !== null && session.notes === unsavedNotes;
   const wordCount = editBody.trim() ? editBody.trim().split(/\s+/).length : 0;
   const bodyFont = editorFont === "mono" ? "font-mono text-[14.5px] leading-[1.75]" : "font-sans text-[16px] leading-[1.75]";
 
@@ -1146,7 +1166,7 @@ export default function NotepadClient() {
                         aria-label="Note title"
                         className="w-full min-w-0 bg-transparent text-[24px] font-semibold leading-8 tracking-[-0.025em] text-ink outline-none placeholder:text-ink-3/70 sm:text-[28px] sm:leading-9"
                       />
-                      <NoteMeta status={status} dirty={dirty} updatedAt={selectedNote.updatedAt} words={wordCount} />
+                      <NoteMeta status={status} dirty={dirty || unsaved} updatedAt={selectedNote.updatedAt} words={wordCount} />
                     </div>
                     <textarea
                       id="note-body"
@@ -1171,7 +1191,7 @@ export default function NotepadClient() {
                     {editorMode === "preview" ? (
                       <>
                         <h1 className="text-[28px] font-semibold leading-9 tracking-[-0.025em] text-ink">{editTitle.trim() || "Untitled note"}</h1>
-                        <NoteMeta status={status} dirty={dirty} updatedAt={selectedNote.updatedAt} words={wordCount} />
+                        <NoteMeta status={status} dirty={dirty || unsaved} updatedAt={selectedNote.updatedAt} words={wordCount} />
                         <div className="mb-6 mt-5 border-t border-line" />
                       </>
                     ) : (

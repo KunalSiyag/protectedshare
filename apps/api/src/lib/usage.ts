@@ -52,6 +52,8 @@ export function recordUsage(c: AppContext, kind: UsageKind): void {
   inBackground(c, task);
 }
 
+export const USAGE_STATS_SQL = "SELECT kind, SUM(created) AS created FROM usage_daily WHERE day >= ? GROUP BY kind";
+
 /** Creates in the last 30 UTC days (today included), summed per kind. */
 export async function readUsageStats(db: D1Database): Promise<UsageStatsResponse> {
   const now = Date.now();
@@ -59,7 +61,7 @@ export async function readUsageStats(db: D1Database): Promise<UsageStatsResponse
   if (memo && memo.window === window && now - memo.at < STATS_MEMO_MS) {
     return structuredClone(memo.value);
   }
-  const { results } = await db.prepare("SELECT kind, SUM(created) AS created FROM usage_daily WHERE day >= ? GROUP BY kind")
+  const { results } = await db.prepare(USAGE_STATS_SQL)
     .bind(window)
     .all<{ kind: string; created: number }>();
   const byKind: UsageStatsResponse["last30Days"]["byKind"] = { note: 0, secret: 0, drop: 0, request: 0, chat: 0 };

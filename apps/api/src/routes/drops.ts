@@ -31,6 +31,7 @@ import {
   storageFull,
   wouldOverfillStorage,
 } from "../lib/drop-budget";
+import { busyResponse } from "../lib/busy";
 import { authFailed, createFloodGuard } from "../lib/limits";
 import { createReceipt, recordReceiptEvent } from "../lib/receipts";
 import { hashToken, randomToken, verifyToken } from "../lib/tokens";
@@ -153,8 +154,8 @@ dropsRoutes.post("/api/drops", async (c) => {
   let id: string;
   try {
     id = await generateUniqueId(db, "drops", 10);
-  } catch {
-    return jsonError("Unable to generate a unique link. Please try again.", "ID_GENERATION_FAILED", 503);
+  } catch (error) {
+    return busyResponse(error) ?? jsonError("Unable to generate a unique link. Please try again.", "ID_GENERATION_FAILED", 503);
   }
   const uploadToken = randomToken(32);
   const uploadHash = await hashToken(uploadToken);

@@ -1,7 +1,7 @@
 /**
  * Chat presence: who is in a room, and when an empty room's messages may be deleted.
  *
- * Clients beat every 15 s. D1's free plan allows 100,000 rows written a day, so a beat writes only
+ * Clients beat every 30 s (tabs opened before that change, every 15 s). D1's free plan allows 100,000 rows written a day, so a beat writes only
  * when the row is new, the typing flag changed, or the stored time is getting old. The stored time
  * therefore trails the real last beat by up to PRESENCE_REFRESH_MS.
  */
@@ -42,12 +42,28 @@ export function abandonedBefore(now: number): number {
   return now % DAY_MS < LIMIT_RESET_GRACE_MS ? 0 : now - CHAT_ABANDONED_AFTER_MS;
 }
 
+/** Binds (room id, abandoned before). */
+export const PURGE_ROOM_SQL = `DELETE FROM chat_messages WHERE room_id = ?1
+  AND NOT EXISTS (SELECT 1 FROM chat_room_presence WHERE room_id = ?1 AND last_seen >= ?2)`;
+
 /** Deletes a room's messages unless someone may still be in it. */
 export async function purgeRoomIfAbandoned(db: D1Database, roomId: string, now: number): Promise<void> {
-  await db.prepare(
-    `DELETE FROM chat_messages WHERE room_id = ?1
-       AND NOT EXISTS (SELECT 1 FROM chat_room_presence WHERE room_id = ?1 AND last_seen >= ?2)`
-  )
+  await db.prepare(PURGE_ROOM_SQL)
     .bind(roomId, abandonedBefore(now))
     .run();
 }
+
+/* Notepad check-ins use the same rule, in seconds. */
+
+/** A notepad tab counts as open elsewhere while its stored check-in is younger than this. */
+export const NOTEPAD_PRESENCE_TTL_S = 75;
+export const NOTEPAD_ABANDONED_AFTER_S = 180;
+const NOTEPAD_REFRESH_S = 40;
+
+/** Binds (username, client id, now). Writes nothing while the stored row is fresh. */
+export const NOTEPAD_BEAT_SQL = `INSERT INTO workspace_sessions (username, client_id, last_seen) VALUES (?1, ?2, ?3)
+  ON CONFLICT(username, client_id) DO UPDATE SET last_seen = excluded.last_seen
+  WHERE excluded.last_seen - last_seen >= ${NOTEPAD_REFRESH_S}`;
+
+/** Binds (username, client id, seen after). */
+export const NOTEPAD_OTHERS_SQL = "SELECT COUNT(*) as count FROM workspace_sessions WHERE username = ?1 AND client_id != ?2 AND last_seen >= ?3";

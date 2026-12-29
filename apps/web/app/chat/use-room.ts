@@ -12,7 +12,7 @@ import {
 import { type ChatClaimResponse, type ChatMessageV2Response, type ChatRoomSettings, type CreateChatMessageV2Request, type GetChatMessagesV2Response, type GetChatPresenceResponse } from "@protectedshare/contracts";
 import { AUTH_TOKEN_HEADER, DELETE_TOKEN_HEADER } from "@protectedshare/contracts/constants";
 import { apiUrl } from "../../lib/api";
-import { readApiError } from "../../lib/feedback";
+import { describeRequestFailure, readApiError } from "../../lib/feedback";
 import {
   colorFor,
   excerptOf,
@@ -47,6 +47,8 @@ export type ChatMessage = {
   createdAt: number;
   expiresAt: number | null;
   status: SendStatus;
+  /** Why a failed message didn't send. */
+  error?: string;
   /** Sent by a v1 client (password rooms only). */
   legacy?: boolean;
   /** For system lines: the new disappearing timer. */
@@ -82,8 +84,13 @@ export type UseRoomOptions = RoomSecret & {
 // open tab makes them all day. Keep the steady-state cost of an idle tab small.
 const POLL_MS = 3000;
 const POLL_HIDDEN_MS = 15_000;
-/** The server counts a client gone after 45 s without a beat. */
-const HEARTBEAT_MS = 15_000;
+/** The server counts a client gone after 75 s without a beat. */
+const HEARTBEAT_MS = 30_000;
+/** Browsers may only run a hidden tab's timers once a minute; a longer delay here could miss two. */
+const HEARTBEAT_HIDDEN_MS = 45_000;
+/** The server drops a typing flag that isn't refreshed for 20 s. */
+const HEARTBEAT_TYPING_MS = 15_000;
+const HEARTBEAT_RETRY_MS = 15_000;
 const HEARTBEAT_MAX_BACKOFF_MS = 120_000;
 /** Only used while the live stream is down: the stream reports burns, and TTL changes arrive as messages. */
 const SETTINGS_MS = 60_000;
@@ -136,6 +143,7 @@ export function useRoom(options: UseRoomOptions) {
   const outboxRef = useRef(new Map<string, { envelope: Envelope; ttl: number | null }>());
   const queueRef = useRef<Promise<void>>(Promise.resolve());
   const typingRef = useRef(false);
+  const beatForTypingRef = useRef<() => void>(() => {});
   const joinedAtRef = useRef(Date.now());
   const activeRef = useRef(true);
   const phaseRef = useRef<RoomPhase>(phase);
@@ -493,8 +501,10 @@ export function useRoom(options: UseRoomOptions) {
         failed = true;
       }
       heartbeatFailures = failed ? heartbeatFailures + 1 : 0;
-      scheduleHeartbeat(Math.min(HEARTBEAT_MS * 2 ** heartbeatFailures, HEARTBEAT_MAX_BACKOFF_MS));
+      if (failed) scheduleHeartbeat(Math.min(HEARTBEAT_RETRY_MS * 2 ** heartbeatFailures, HEARTBEAT_MAX_BACKOFF_MS));
+      else scheduleHeartbeat(typingRef.current ? HEARTBEAT_TYPING_MS : document.hidden ? HEARTBEAT_HIDDEN_MS : HEARTBEAT_MS);
     };
+    beatForTypingRef.current = () => scheduleHeartbeat(HEARTBEAT_TYPING_MS);
 
     const syncSettings = async () => {
       if (!alive() || streamLive) return;
@@ -706,7 +716,6 @@ export function useRoom(options: UseRoomOptions) {
       const data = (await response.json()) as ChatMessageV2Response;
       seenRef.current.add(data.id);
       serverToMidRef.current.set(data.id, envelope.mid);
-      if (data.createdAt > cursorRef.current) cursorRef.current = data.createdAt;
       persistToken(envelope.mid, { serverId: data.id, token, ...(target ? { target } : {}) });
       return data;
     },
@@ -723,7 +732,9 @@ export function useRoom(options: UseRoomOptions) {
       const entry = outboxRef.current.get(mid);
       if (!entry) return;
       setStore((previous) =>
-        previous.msgs[mid] ? { ...previous, msgs: { ...previous.msgs, [mid]: { ...previous.msgs[mid], status: "sending" } } } : previous
+        previous.msgs[mid]
+          ? { ...previous, msgs: { ...previous.msgs, [mid]: { ...previous.msgs[mid], status: "sending", error: undefined } } }
+          : previous
       );
       try {
         const data = await post(entry.envelope, entry.ttl);
@@ -745,9 +756,10 @@ export function useRoom(options: UseRoomOptions) {
             },
           };
         });
-      } catch {
+      } catch (caught) {
+        const error = describeRequestFailure(caught, "Couldn't send.");
         setStore((previous) =>
-          previous.msgs[mid] ? { ...previous, msgs: { ...previous.msgs, [mid]: { ...previous.msgs[mid], status: "failed" } } } : previous
+          previous.msgs[mid] ? { ...previous, msgs: { ...previous.msgs, [mid]: { ...previous.msgs[mid], status: "failed", error } } } : previous
         );
       }
     },
@@ -922,6 +934,7 @@ export function useRoom(options: UseRoomOptions) {
       typingRef.current = typing;
       const keys = keysRef.current;
       if (!keys || !activeRef.current) return;
+      if (typing) beatForTypingRef.current();
       void fetch(apiUrl(`/api/chat/${roomId}/presence`), {
         method: "POST",
         headers: jsonHeaders(keys.authToken),

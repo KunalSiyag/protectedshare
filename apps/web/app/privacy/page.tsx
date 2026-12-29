@@ -92,7 +92,7 @@ export default function PrivacyPage() {
         lead="Your browser encrypts what you share. Our server keeps ciphertext and the few facts it needs to enforce limits. This page lists every one of them."
         meta={
           <>
-            <span>Last updated December 17, 2026</span>
+            <span>Last updated December 29, 2026</span>
             <MetaDot />
             <span>Applies to protectedshare.me</span>
           </>
@@ -386,7 +386,7 @@ export default function PrivacyPage() {
                 },
                 {
                   what: "Chat",
-                  how: "Messages are deleted once nobody is left in the room (on the room's next request, or by the 30-minute job), when their disappearing timer runs out, or when someone burns the room. A presence entry is removed when you leave; otherwise it stops counting about 15 seconds after its last heartbeat and is deleted the same way. A room's auth record is forgotten after 7 idle days.",
+                  how: "Messages are deleted when the last person leaves or closes the room, when their disappearing timer runs out, or when someone burns the room. Your presence entry is removed when you leave. If a tab drops off without leaving (a crash or a lost connection), it stops counting within about 75 seconds, and the 30-minute job deletes its entry, and the messages of a room where nobody has been heard from for 3 minutes. A room's auth record is forgotten after 7 idle days.",
                 },
                 {
                   what: "Receipts",
@@ -410,7 +410,7 @@ export default function PrivacyPage() {
                 },
                 {
                   what: "Synced notepads",
-                  how: "Kept until you delete the vault. They don't expire on their own. An open tab's check-in is deleted on the next check-in by anyone once it's 30 seconds old.",
+                  how: "Kept until you delete the vault. They don't expire on their own. An open tab's check-in is deleted by a later check-in or the 30-minute job once it's 3 minutes old.",
                 },
                 {
                   what: "Contact messages",

@@ -15,7 +15,19 @@ import {
   type UpdateChatPresenceRequest,
 } from "@protectedshare/contracts";
 import { type AppContext, type AppEnv, BASE64_URL_PATTERN, jsonError, readJsonBody } from "../lib/env";
-import { authFailed, authKey, limit, lockedOut, lockedUntilColumn } from "../lib/limits";
+import { busyResponse } from "../lib/busy";
+import {
+  DELETIONS_SQL,
+  EXPIRED_DELETE_SQL,
+  EXPIRED_DUE_SQL,
+  messagesSql,
+  PRESENCE_COUNT_SQL,
+  ROOM_SQL,
+  ROOM_TOUCH_MS,
+  STREAM_PEEK_SQL,
+  TOUCH_ROOM_SQL,
+} from "../lib/chat-sql";
+import { authFailed, authKey, limit, lockedOut } from "../lib/limits";
 import { CHAT_PRESENCE_TTL_MS, CHAT_TYPING_TTL_MS, PRESENCE_BEAT_SQL, purgeRoomIfAbandoned } from "../lib/presence";
 import { timingSafeEqual, verifyToken } from "../lib/tokens";
 import { recordUsage } from "../lib/usage";
@@ -25,10 +37,21 @@ const CHAT_DELETION_RETENTION_MS = 10 * 60 * 1000;
 /** Sentinel message id in chat_deletions marking a burned room. */
 const ROOM_BURN_MARKER = "__room__";
 const STREAM_POLL_MS = 2000;
-/** How often a stream re-checks the room's claim (every N polls, ~4 s). */
-const STREAM_ROOM_CHECK_EVERY = 2;
-/** A stream ends itself after this long and the client reopens it, so one request's CPU stays bounded. */
-const STREAM_MAX_MS = 90_000;
+/** A room with nothing new for STREAM_QUIET_AFTER_MS is polled this often instead. */
+const STREAM_QUIET_POLL_MS = 4000;
+const STREAM_QUIET_AFTER_MS = 60_000;
+/** Online and typing counts are read at most this often. */
+const STREAM_PRESENCE_MS = 4000;
+/** The claim is re-checked this often, and always before messages are sent. */
+const STREAM_ROOM_CHECK_MS = 20_000;
+const STREAM_PURGE_MS = 20_000;
+/** A cursor older than this can't gain rows in its own millisecond, so it isn't read again. */
+const CURSOR_SETTLED_MS = 10_000;
+/**
+ * A stream ends itself after this long and the client reopens it. The free plan allows 10 ms of CPU
+ * per request and every poll spends some, so a longer stream gets cut off mid-conversation.
+ */
+const STREAM_MAX_MS = 45_000;
 
 type ChatMessageRow = {
   id: string;
@@ -77,10 +100,7 @@ function toMessage(row: ChatMessageRow): ChatMessageV2Response {
 }
 
 async function getRoom(db: D1Database, roomId: string): Promise<ChatRoomRow | null> {
-  return db.prepare(
-    `SELECT room_id, auth_hash, ttl_seconds, created_at, last_active_at, ${lockedUntilColumn("?2")}
-     FROM chat_rooms WHERE room_id = ?1`
-  )
+  return db.prepare(ROOM_SQL)
     .bind(roomId, authKey("room", roomId))
     .first<ChatRoomRow>();
 }
@@ -117,8 +137,13 @@ async function authorizeRoom(
   return { ok: true, roomId, room };
 }
 
+/** Keeps a room in use from being forgotten. Never fails the request it is part of. */
 async function touchRoom(db: D1Database, roomId: string, now: number): Promise<void> {
-  await db.prepare("UPDATE chat_rooms SET last_active_at = ? WHERE room_id = ?").bind(now, roomId).run();
+  try {
+    await db.prepare(TOUCH_ROOM_SQL).bind(now, roomId, now - ROOM_TOUCH_MS).run();
+  } catch (error) {
+    console.error("Couldn't mark a chat room active:", error);
+  }
 }
 
 async function recordDeletions(db: D1Database, roomId: string, ids: string[], now: number): Promise<void> {
@@ -133,14 +158,21 @@ async function recordDeletions(db: D1Database, roomId: string, ids: string[], no
   );
 }
 
-/** Deletes expired disappearing messages in a room and records them as deletions. */
+/**
+ * Deletes expired disappearing messages in a room and records them as deletions. Looks before it
+ * writes, and never fails the read it is part of: expired messages are filtered out regardless.
+ */
 async function purgeExpiredMessages(db: D1Database, roomId: string, now: number): Promise<void> {
-  const { results } = await db.prepare(
-    "DELETE FROM chat_messages WHERE room_id = ? AND expires_at IS NOT NULL AND expires_at <= ? RETURNING id"
-  )
-    .bind(roomId, now)
-    .all<{ id: string }>();
-  await recordDeletions(db, roomId, results.map((row) => row.id), now);
+  try {
+    const due = await db.prepare(EXPIRED_DUE_SQL).bind(roomId, now).first();
+    if (!due) return;
+    const { results } = await db.prepare(EXPIRED_DELETE_SQL)
+      .bind(roomId, now)
+      .all<{ id: string }>();
+    await recordDeletions(db, roomId, results.map((row) => row.id), now);
+  } catch (error) {
+    console.error("Couldn't purge expired chat messages:", error);
+  }
 }
 
 async function fetchChatMessages(
@@ -150,28 +182,43 @@ async function fetchChatMessages(
   now: number,
   inclusive = false,
 ): Promise<ChatMessageV2Response[]> {
-  const { results } = await db.prepare(
-    `SELECT id, room_id, encrypted_blob, iv, salt, created_at, expires_at, delete_hash, version
-     FROM chat_messages
-     WHERE room_id = ? AND created_at ${inclusive ? ">=" : ">"} ? AND (expires_at IS NULL OR expires_at > ?)
-     ORDER BY created_at ASC
-     LIMIT 100`
-  )
+  const { results } = await db.prepare(messagesSql(inclusive))
     .bind(roomId, since, now)
     .all<ChatMessageRow>();
   return results.map(toMessage);
 }
 
+function presenceStatement(db: D1Database, roomId: string, now: number): D1PreparedStatement {
+  return db.prepare(PRESENCE_COUNT_SQL).bind(roomId, now - CHAT_PRESENCE_TTL_MS, now - CHAT_TYPING_TTL_MS);
+}
+
+function toPresence(row: { online: number; typing: number } | null | undefined, now: number): GetChatPresenceResponse {
+  return { onlineCount: row?.online ?? 0, typingCount: row?.typing ?? 0, generatedAt: now };
+}
+
 /** Live and typing counts in one read. Stale rows are ignored here and deleted by the cron. */
 async function countChatPresence(db: D1Database, roomId: string, now: number): Promise<GetChatPresenceResponse> {
-  const row = await db.prepare(
-    `SELECT COUNT(*) AS online,
-            COALESCE(SUM(CASE WHEN is_typing = 1 AND last_seen >= ?3 THEN 1 ELSE 0 END), 0) AS typing
-     FROM chat_room_presence WHERE room_id = ?1 AND last_seen >= ?2`
-  )
-    .bind(roomId, now - CHAT_PRESENCE_TTL_MS, now - CHAT_TYPING_TTL_MS)
-    .first<{ online: number; typing: number }>();
-  return { onlineCount: row?.online ?? 0, typingCount: row?.typing ?? 0, generatedAt: now };
+  return toPresence(await presenceStatement(db, roomId, now).first<{ online: number; typing: number }>(), now);
+}
+
+type StreamPeek = { messages: number; deletions: number };
+
+/** One round trip per stream poll: what is new, and the counts when they are due. */
+async function peekRoom(
+  db: D1Database,
+  roomId: string,
+  cursors: { messages: number; deletions: number },
+  now: number,
+  withPresence: boolean,
+): Promise<{ peek: StreamPeek | null; presence: GetChatPresenceResponse | null }> {
+  const after = (cursor: number) => (now - cursor > CURSOR_SETTLED_MS ? cursor : cursor - 1);
+  const peek = db.prepare(STREAM_PEEK_SQL).bind(roomId, after(cursors.messages), after(cursors.deletions));
+  if (!withPresence) return { peek: await peek.first<StreamPeek>(), presence: null };
+  const [peeked, counted] = await db.batch([peek, presenceStatement(db, roomId, now)]);
+  return {
+    peek: (peeked.results[0] ?? null) as StreamPeek | null,
+    presence: toPresence(counted.results[0] as { online: number; typing: number } | undefined, now),
+  };
 }
 
 async function fetchChatPresence(db: D1Database, roomId: string, now: number): Promise<GetChatPresenceResponse> {
@@ -217,22 +264,26 @@ chatRoutes.post("/api/chat/:roomId/claim", async (c) => {
 
   const now = Date.now();
   const ttl = parsed.data.ttlSeconds ?? null;
-  const inserted = await db.prepare(
-    `INSERT INTO chat_rooms (room_id, auth_hash, ttl_seconds, created_at, last_active_at)
-     VALUES (?, ?, ?, ?, ?)
-     ON CONFLICT(room_id) DO NOTHING
-     RETURNING room_id`
-  )
-    .bind(roomId, parsed.data.authHash, ttl, now, now)
-    .first<{ room_id: string }>();
+  // Joining an existing room only reads, so it still works when writes are refused.
+  let room = await getRoom(db, roomId);
+  if (!room) {
+    const inserted = await db.prepare(
+      `INSERT INTO chat_rooms (room_id, auth_hash, ttl_seconds, created_at, last_active_at)
+       VALUES (?, ?, ?, ?, ?)
+       ON CONFLICT(room_id) DO NOTHING
+       RETURNING room_id`
+    )
+      .bind(roomId, parsed.data.authHash, ttl, now, now)
+      .first<{ room_id: string }>();
 
-  if (inserted) {
-    recordUsage(c, "chat");
-    const response: ChatClaimResponse = { roomId, claimed: true, ttlSeconds: ttl, created: true };
-    return c.json(response, 201);
+    if (inserted) {
+      recordUsage(c, "chat");
+      const response: ChatClaimResponse = { roomId, claimed: true, ttlSeconds: ttl, created: true };
+      return c.json(response, 201);
+    }
+    room = await getRoom(db, roomId);
   }
 
-  const room = await getRoom(db, roomId);
   const claimedElsewhere = () => jsonError("This room is already claimed with a different key.", "ROOM_CLAIMED", 409);
   if (!room) return claimedElsewhere();
   // A claim with a guessed hash is a password guess too.
@@ -300,7 +351,7 @@ chatRoutes.post("/api/chat/:roomId", async (c) => {
     if (auth.room) await touchRoom(db, auth.roomId, now);
   } catch (error) {
     console.error("Database error in chat POST:", error);
-    return jsonError("Internal server error", "INTERNAL_ERROR", 500);
+    return busyResponse(error) ?? jsonError("Internal server error", "INTERNAL_ERROR", 500);
   }
 
   const response: ChatMessageV2Response = {
@@ -328,7 +379,7 @@ chatRoutes.get("/api/chat/:roomId", async (c) => {
     return c.json(response, 200);
   } catch (error) {
     console.error("Database error in chat GET:", error);
-    return jsonError("Internal server error", "INTERNAL_ERROR", 500);
+    return busyResponse(error) ?? jsonError("Internal server error", "INTERNAL_ERROR", 500);
   }
 });
 
@@ -398,7 +449,7 @@ chatRoutes.post("/api/chat/:roomId/presence", async (c) => {
     return c.json(response, 200);
   } catch (error) {
     console.error("Database error in chat presence POST:", error);
-    return jsonError("Internal server error", "INTERNAL_ERROR", 500);
+    return busyResponse(error) ?? jsonError("Internal server error", "INTERNAL_ERROR", 500);
   }
 });
 
@@ -416,7 +467,7 @@ chatRoutes.delete("/api/chat/:roomId/presence", async (c) => {
     return c.json(response, 200);
   } catch (error) {
     console.error("Database error in chat presence DELETE:", error);
-    return jsonError("Internal server error", "INTERNAL_ERROR", 500);
+    return busyResponse(error) ?? jsonError("Internal server error", "INTERNAL_ERROR", 500);
   }
 });
 
@@ -455,9 +506,35 @@ chatRoutes.get("/api/chat/:roomId/stream", async (c) => {
       // Deletion cursor: replay deletions newer than the client's cursor (bounded by retention).
       let deletionCursor = initialSince > 0 ? Math.max(initialSince, streamStart - CHAT_DELETION_RETENTION_MS) : streamStart;
       let deletionsSeen = new Set<string>();
-      let iteration = 0;
       // Presence rides the stream (reads only), so clients can heartbeat slowly and still see typing at once.
       let lastPresence = "";
+      let presenceAt = 0;
+      let roomCheckedAt = streamStart;
+      let purgedAt = 0;
+      let activeAt = initialSince;
+
+      /** False, after telling the client why, once this stream may no longer read the room. */
+      const stillAllowed = async (now: number): Promise<boolean> => {
+        roomCheckedAt = now;
+        const current = await getRoom(db, roomId);
+        if (current) {
+          if (current.auth_hash === tokenMatchesHash) return true;
+          // Claimed (or burned and re-claimed) since this stream was authorized: it needs the new key.
+          if (await verifyToken(presentedToken, current.auth_hash)) {
+            tokenMatchesHash = current.auth_hash;
+            return true;
+          }
+        } else if (authorizedHash === null) {
+          // The claim is gone and this stream never needed one. Otherwise: burned or forgotten.
+          return true;
+        }
+        const burn = await db.prepare("SELECT deleted_at FROM chat_deletions WHERE room_id = ? AND message_id = ? AND deleted_at >= ?")
+          .bind(roomId, ROOM_BURN_MARKER, streamStart)
+          .first<{ deleted_at: number }>();
+        if (burn) push({ roomId, burnedAt: burn.deleted_at }, "burned");
+        else push({ error: "ROOM_AUTH_CHANGED" }, "error");
+        return false;
+      };
 
       try {
         push({ connected: true, roomId }, "ready");
@@ -468,80 +545,72 @@ chatRoutes.get("/api/chat/:roomId/stream", async (c) => {
             push({ since }, "reconnect");
             break;
           }
-          if (iteration > 0 && iteration % STREAM_ROOM_CHECK_EVERY === 0) {
-            const current = await getRoom(db, roomId);
-            let revoked = false;
-            if (!current) {
-              // The claim is gone: burned or forgotten after idling.
-              revoked = authorizedHash !== null;
-            } else if (current.auth_hash !== tokenMatchesHash) {
-              // Claimed (or burned and re-claimed) since this stream was authorized: it needs the new key.
-              if (await verifyToken(presentedToken, current.auth_hash)) tokenMatchesHash = current.auth_hash;
-              else revoked = true;
-            }
-            if (revoked) {
-              const burn = await db.prepare("SELECT deleted_at FROM chat_deletions WHERE room_id = ? AND message_id = ? AND deleted_at >= ?")
-                .bind(roomId, ROOM_BURN_MARKER, streamStart)
-                .first<{ deleted_at: number }>();
-              if (burn) push({ roomId, burnedAt: burn.deleted_at }, "burned");
-              else push({ error: "ROOM_AUTH_CHANGED" }, "error");
-              break;
-            }
-          }
-          if (iteration % 10 === 0) {
+          if (now - roomCheckedAt >= STREAM_ROOM_CHECK_MS && !(await stillAllowed(now))) break;
+          if (now - purgedAt >= STREAM_PURGE_MS) {
+            purgedAt = now;
             await purgeExpiredMessages(db, roomId, now);
           }
-          iteration++;
           let sent = false;
 
-          const fetched = await fetchChatMessages(db, roomId, since, now, inclusive);
-          const messages = fetched.filter((message) => !sentAtSince.has(message.id));
-          if (messages.length > 0) {
-            push({ messages }, "messages");
-            sent = true;
-            const newest = Math.max(...messages.map((message) => message.createdAt));
-            if (newest !== since) sentAtSince = new Set();
-            since = newest;
-            for (const message of messages) {
-              if (message.createdAt === since) sentAtSince.add(message.id);
+          const withPresence = now - presenceAt >= STREAM_PRESENCE_MS;
+          const { peek, presence } = await peekRoom(db, roomId, { messages: since, deletions: deletionCursor }, now, withPresence);
+
+          if (peek?.messages) {
+            const fetched = await fetchChatMessages(db, roomId, since, now, inclusive);
+            const messages = fetched.filter((message) => !sentAtSince.has(message.id));
+            if (messages.length > 0) {
+              if (roomCheckedAt !== now && !(await stillAllowed(now))) break;
+              push({ messages }, "messages");
+              sent = true;
+              activeAt = now;
+              const newest = Math.max(...messages.map((message) => message.createdAt));
+              if (newest !== since) sentAtSince = new Set();
+              since = newest;
+              for (const message of messages) {
+                if (message.createdAt === since) sentAtSince.add(message.id);
+              }
             }
           }
           inclusive = true;
 
-          const { results: deletions } = await db.prepare(
-            `SELECT message_id, deleted_at FROM chat_deletions
-             WHERE room_id = ? AND deleted_at >= ?
-             ORDER BY deleted_at ASC LIMIT 200`
-          )
-            .bind(roomId, deletionCursor)
-            .all<{ message_id: string; deleted_at: number }>();
-          const fresh = deletions.filter((row) => !deletionsSeen.has(`${row.message_id}:${row.deleted_at}`));
-          if (fresh.length > 0) {
-            const burn = fresh.find((row) => row.message_id === ROOM_BURN_MARKER);
-            if (burn) {
-              push({ roomId, burnedAt: burn.deleted_at }, "burned");
-              break;
-            }
-            push({ ids: fresh.map((row) => row.message_id) }, "deleted");
-            sent = true;
-            const newest = fresh[fresh.length - 1].deleted_at;
-            if (newest !== deletionCursor) deletionsSeen = new Set();
-            deletionCursor = newest;
-            for (const row of fresh) {
-              if (row.deleted_at === deletionCursor) deletionsSeen.add(`${row.message_id}:${row.deleted_at}`);
+          if (peek?.deletions) {
+            const { results: deletions } = await db.prepare(DELETIONS_SQL)
+              .bind(roomId, deletionCursor)
+              .all<{ message_id: string; deleted_at: number }>();
+            const fresh = deletions.filter((row) => !deletionsSeen.has(`${row.message_id}:${row.deleted_at}`));
+            if (fresh.length > 0) {
+              const burn = fresh.find((row) => row.message_id === ROOM_BURN_MARKER);
+              if (burn) {
+                push({ roomId, burnedAt: burn.deleted_at }, "burned");
+                break;
+              }
+              push({ ids: fresh.map((row) => row.message_id) }, "deleted");
+              sent = true;
+              activeAt = now;
+              const newest = fresh[fresh.length - 1].deleted_at;
+              if (newest !== deletionCursor) deletionsSeen = new Set();
+              deletionCursor = newest;
+              for (const row of fresh) {
+                if (row.deleted_at === deletionCursor) deletionsSeen.add(`${row.message_id}:${row.deleted_at}`);
+              }
             }
           }
 
-          const presence = await countChatPresence(db, roomId, now);
-          const presenceKey = `${presence.onlineCount}:${presence.typingCount}`;
-          if (presenceKey !== lastPresence) {
-            lastPresence = presenceKey;
-            push(presence, "presence");
-            sent = true;
+          if (presence) {
+            presenceAt = now;
+            if (presence.typingCount > 0) activeAt = now;
+            const presenceKey = `${presence.onlineCount}:${presence.typingCount}`;
+            if (presenceKey !== lastPresence) {
+              if (lastPresence) activeAt = now;
+              lastPresence = presenceKey;
+              push(presence, "presence");
+              sent = true;
+            }
           }
 
           if (!sent) controller.enqueue(encoder.encode(`: keep-alive\n\n`));
-          await new Promise((resolve) => setTimeout(resolve, STREAM_POLL_MS));
+          const pause = now - activeAt < STREAM_QUIET_AFTER_MS ? STREAM_POLL_MS : STREAM_QUIET_POLL_MS;
+          await new Promise((resolve) => setTimeout(resolve, pause));
         }
       } catch (error) {
         if (!closed) {

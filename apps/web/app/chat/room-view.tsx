@@ -9,6 +9,7 @@ import ModalDialog from "../../components/modal-dialog";
 import { ReportDialog } from "../../components/report-abuse";
 import { useToast } from "../../components/toast";
 import { copyText } from "../../lib/clipboard";
+import { describeRequestFailure } from "../../lib/feedback";
 import { notificationsSupported, playBlip, requestNotifications, showNotification } from "./chat-alerts";
 import {
   MAX_ATTACHMENT_BYTES,
@@ -251,8 +252,11 @@ export default function RoomView({ secret, initialTtl, name, onNameChange, onExi
         setEditing(null);
         try {
           await room.edit(target, body);
-        } catch {
-          toast({ title: "Edit didn't save", description: "Check your connection and try again.", tone: "danger" });
+        } catch (error) {
+          // Back into edit mode with what was typed.
+          setEditing({ ...editing, body });
+          toast({ title: "Edit didn't save", description: describeRequestFailure(error, "Check your connection and try again."), tone: "danger" });
+          return false;
         }
         return true;
       }

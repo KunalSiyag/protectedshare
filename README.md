@@ -80,7 +80,7 @@ apps/
               Stores ciphertext, verifier hashes, receipts.
               Routes in src/routes (shares, drops, requests, manage, chat, stats, reports, notify),
               helpers in src/lib.
-              A cron (*/30 * * * *) purges expired rows.
+              A cron (5,35 * * * *) purges expired rows.
   mcp/        Remote MCP server: Cloudflare Worker protectedshare-mcp at mcp.protectedshare.me/mcp.
               Stateless Streamable HTTP; encrypts in memory, calls the API over a Service Binding.
 packages/
@@ -132,7 +132,7 @@ cd apps/api
 npx wrangler d1 create protectedshare            # put the database_id into wrangler.toml
 npx wrangler r2 bucket create protectedshare-drops   # file-drop chunks; or delete the [[r2_buckets]] block to keep them in D1
 npx wrangler d1 execute protectedshare --remote --file=schema.sql
-npx wrangler deploy                              # also registers the */30 cleanup cron
+npx wrangler deploy                              # also registers the 30-minute cleanup cron
 ```
 
 The bucket must exist before `wrangler deploy`, or the deploy fails. A lifecycle rule is recommended as a backstop for anything a delete missed: the cron also sweeps orphaned chunks every 30 minutes, but each run scans only the first ~10,000 drop prefixes. `npx wrangler r2 bucket lifecycle add protectedshare-drops expire-old-drops drops/ --expire-days 31`.

@@ -25,6 +25,7 @@ import {
   readJsonBody,
   rejectShareExpiry,
 } from "../lib/env";
+import { busyResponse } from "../lib/busy";
 import { authFailed, authKey, createFloodGuard, lockedOut, lockedUntilColumn } from "../lib/limits";
 import { createReceipt, recordReceiptEvent } from "../lib/receipts";
 import { timingSafeEqual, verifyToken } from "../lib/tokens";
@@ -142,8 +143,8 @@ sharesRoutes.post("/api/notes", async (c) => {
     try {
       // v2 ids are 10 characters (62^10); v1 creates keep 5 for old clients.
       id = await generateUniqueId(db, "notes", V2_ID_LENGTH);
-    } catch {
-      return jsonError("Unable to generate a unique link. Please try again.", "ID_GENERATION_FAILED", 503);
+    } catch (error) {
+      return busyResponse(error) ?? jsonError("Unable to generate a unique link. Please try again.", "ID_GENERATION_FAILED", 503);
     }
     await db.prepare(
       `INSERT INTO notes (id, encrypted_blob, iv, salt, password_proof, is_burn_after_read, expires_at, created_at, version, kdf)
@@ -173,8 +174,8 @@ sharesRoutes.post("/api/notes", async (c) => {
   let id: string;
   try {
     id = await generateUniqueId(db, "notes");
-  } catch {
-    return jsonError("Unable to generate a unique link. Please try again.", "ID_GENERATION_FAILED", 503);
+  } catch (error) {
+    return busyResponse(error) ?? jsonError("Unable to generate a unique link. Please try again.", "ID_GENERATION_FAILED", 503);
   }
   await db.prepare(
     `INSERT INTO notes (id, encrypted_blob, iv, salt, password_proof, is_burn_after_read, expires_at, created_at)
@@ -296,8 +297,8 @@ sharesRoutes.post("/api/secrets", async (c) => {
   let id: string;
   try {
     id = await generateUniqueId(db, "secrets", v2 ? V2_ID_LENGTH : V1_ID_LENGTH);
-  } catch {
-    return jsonError("Unable to generate a unique link. Please try again.", "ID_GENERATION_FAILED", 503);
+  } catch (error) {
+    return busyResponse(error) ?? jsonError("Unable to generate a unique link. Please try again.", "ID_GENERATION_FAILED", 503);
   }
 
   if ("authHash" in request) {

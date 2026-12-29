@@ -160,7 +160,7 @@ npx wrangler d1 execute protectedshare --remote --file=migrations/0010_email_bud
             <Step n={3} title="Deploy the Worker">
               <p>
                 <code className={code}>wrangler.toml</code> already declares the cleanup cron (
-                <code className={code}>*/30 * * * *</code>), Workers observability logs, the R2 binding and seven rate
+                <code className={code}>5,35 * * * *</code>), Workers observability logs, the R2 binding and seven rate
                 limiters. Each limiter&apos;s <code className={code}>namespace_id</code> (71001 to 71007) must be unique
                 within your Cloudflare account, so change any that clash. Delete a{" "}
                 <code className={code}>[[ratelimits]]</code> block to skip that check.
@@ -360,7 +360,7 @@ docker run --rm -p 3000:3000 \\
                 term: "[triggers] crons",
                 detail: (
                   <>
-                    Worker, in wrangler.toml. Defaults to <code>*/30 * * * *</code>. Reads past expiry are refused either
+                    Worker, in wrangler.toml. Defaults to <code>5,35 * * * *</code>. Reads past expiry are refused either
                     way; the cron frees the storage.
                   </>
                 ),

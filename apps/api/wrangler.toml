@@ -23,8 +23,10 @@ database_name = "protectedshare"
 database_id = "36a87f23-cbee-4380-858b-bd713d5c82f5"
 
 # Purge expired notes, secrets, drops, requests, receipts, and idle chat rows.
+# Every 30 minutes, at 5 and 35 past: a run at 00:00 UTC, as D1's daily limits reset, would have to
+# leave chat messages alone until live tabs had checked in again.
 [triggers]
-crons = ["*/30 * * * *"]
+crons = ["5,35 * * * *"]
 
 # File-drop chunk bytes live in R2; D1 keeps each chunk's size and the upload budget. Create the
 # bucket before deploying, or the deploy fails:
