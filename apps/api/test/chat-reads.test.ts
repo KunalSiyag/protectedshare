@@ -86,6 +86,19 @@ describe("chat reads", () => {
     expect(await reading).toContain(id);
   });
 
+  it("ends a stream after 45 seconds, saying where the next one resumes", async () => {
+    const room = await openRoom(api);
+    const stream = await api.call(`/api/chat/${room.id}/stream?since=0&token=${room.token}`);
+    const opened = Date.now();
+    const reading = readStream(stream, (text) => text.includes("event: reconnect"), 55_000);
+    const id = await sent(api, room);
+    const text = await reading;
+    expect(Date.now() - opened).toBeLessThan(52_000);
+    const resume = Number(/event: reconnect\ndata: \{"since":(\d+)\}/.exec(text)?.[1]);
+    const stored = await (await api.db()).prepare("SELECT created_at FROM chat_messages WHERE id = ?").bind(id).first<{ created_at: number }>();
+    expect(resume).toBe(stored!.created_at);
+  }, 70_000);
+
   it("reports deletions and burns on an open stream", async () => {
     const room = await openRoom(api);
     const deleteToken = randomBase64Url();

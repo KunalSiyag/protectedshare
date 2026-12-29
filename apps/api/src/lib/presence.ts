@@ -1,7 +1,7 @@
 /**
  * Chat presence: who is in a room, and when an empty room's messages may be deleted.
  *
- * Clients beat every 15 s. D1's free plan allows 100,000 rows written a day, so a beat writes only
+ * Clients beat every 30 s (tabs opened before that change, every 15 s). D1's free plan allows 100,000 rows written a day, so a beat writes only
  * when the row is new, the typing flag changed, or the stored time is getting old. The stored time
  * therefore trails the real last beat by up to PRESENCE_REFRESH_MS.
  */

@@ -47,8 +47,11 @@ const STREAM_ROOM_CHECK_MS = 20_000;
 const STREAM_PURGE_MS = 20_000;
 /** A cursor older than this can't gain rows in its own millisecond, so it isn't read again. */
 const CURSOR_SETTLED_MS = 10_000;
-/** A stream ends itself after this long and the client reopens it, so one request's CPU stays bounded. */
-const STREAM_MAX_MS = 90_000;
+/**
+ * A stream ends itself after this long and the client reopens it. The free plan allows 10 ms of CPU
+ * per request and every poll spends some, so a longer stream gets cut off mid-conversation.
+ */
+const STREAM_MAX_MS = 45_000;
 
 type ChatMessageRow = {
   id: string;
