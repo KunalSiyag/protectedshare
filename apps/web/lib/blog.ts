@@ -1118,7 +1118,7 @@ Encryption hides the content, not the fact that a conversation is happening. The
 
 ## Temporary by design
 
-Private chat rooms are most useful when they don't build up history. In ProtectedShare's chat, messages are deleted once everyone has left the room (or by a cleanup job within about 35 minutes if the last tab drops off without leaving), when a message's own disappearing timer runs out, or when anyone in the room burns it. Images and files travel inside the encrypted messages.
+Private chat rooms are most useful when they don't build up history. In ProtectedShare's chat, messages are deleted once everyone has left the room (or by a cleanup job within about 35 minutes if a tab drops off without leaving), when a message's own disappearing timer runs out, or when anyone in the room burns it. Images and files travel inside the encrypted messages.
 
 ## When to use something else
 

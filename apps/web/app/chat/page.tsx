@@ -41,7 +41,7 @@ const FAQ: FaqItem[] = [
   {
     question: "How long are messages kept?",
     answer:
-      "Until everyone has left the room, a disappearing timer runs out, or someone burns the room, whichever comes first. If the last tab drops off without leaving, for example in a crash, cleanup can take about 35 minutes.",
+      "Until everyone has left the room, a disappearing timer runs out, or someone burns the room, whichever comes first. If a tab drops off without leaving, for example in a crash, cleanup can take about 35 minutes.",
   },
   {
     question: "Can people in the room save messages?",
