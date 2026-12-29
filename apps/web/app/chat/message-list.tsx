@@ -20,6 +20,7 @@ import {
 } from "lucide-react";
 import { Button, cn } from "@protectedshare/ui";
 import ModalDialog from "../../components/modal-dialog";
+import { MENU_GAP, placeMenu, visibleArea, type MenuPlacement } from "../../lib/menu-position";
 import {
   NAME_TONES,
   dayKey,
@@ -212,18 +213,49 @@ function menuItems(message: ChatMessage, actions: MessageActions): MenuItem[] {
   return items;
 }
 
-function MoreMenu({ items, onClose, align }: { items: MenuItem[]; onClose: () => void; align: "left" | "right" }) {
+function MoreMenu({
+  items,
+  onClose,
+  align,
+  triggerRef,
+}: {
+  items: MenuItem[];
+  onClose: () => void;
+  align: "left" | "right";
+  triggerRef: React.RefObject<HTMLButtonElement | null>;
+}) {
   const ref = useRef<HTMLDivElement>(null);
-  // Opens toward the message's outer edge; on narrow screens shift it back inside the viewport.
-  const [shift, setShift] = useState(0);
+  // Opens below the button toward the message's outer edge, or above it when the list would cut the menu off.
+  const [placement, setPlacement] = useState<MenuPlacement>({ above: false, shiftX: 0 });
   useLayoutEffect(() => {
     const menu = ref.current;
-    if (!menu) return;
-    const rect = menu.getBoundingClientRect();
-    const margin = 8;
-    if (rect.left < margin) setShift(margin - rect.left);
-    else if (rect.right > window.innerWidth - margin) setShift(window.innerWidth - margin - rect.right);
-  }, []);
+    const trigger = triggerRef.current;
+    if (!menu || !trigger) return;
+    const place = () => {
+      const next = placeMenu({
+        trigger: trigger.getBoundingClientRect(),
+        menu: { width: menu.offsetWidth, height: menu.scrollHeight + (menu.offsetHeight - menu.clientHeight) },
+        visible: visibleArea(menu),
+        align,
+        viewportWidth: window.innerWidth,
+      });
+      setPlacement((current) =>
+        current.above === next.above && current.shiftX === next.shiftX && current.maxHeight === next.maxHeight ? current : next
+      );
+    };
+    place();
+    // The list can still be scrolling into place when the menu opens, right after a message was sent.
+    let settle: number | undefined;
+    const onScroll = () => {
+      window.clearTimeout(settle);
+      settle = window.setTimeout(place, 150);
+    };
+    document.addEventListener("scroll", onScroll, { capture: true, passive: true });
+    return () => {
+      window.clearTimeout(settle);
+      document.removeEventListener("scroll", onScroll, { capture: true });
+    };
+  }, [align, triggerRef]);
   useEffect(() => {
     const first = ref.current?.querySelector<HTMLButtonElement>("button");
     first?.focus();
@@ -234,6 +266,8 @@ function MoreMenu({ items, onClose, align }: { items: MenuItem[]; onClose: () =>
       if (event.key === "Escape") {
         event.stopPropagation();
         onClose();
+        // The menu goes, and the focus would go with it.
+        triggerRef.current?.focus();
       }
       if (event.key === "ArrowDown" || event.key === "ArrowUp") {
         event.preventDefault();
@@ -249,15 +283,21 @@ function MoreMenu({ items, onClose, align }: { items: MenuItem[]; onClose: () =>
       document.removeEventListener("pointerdown", onDown);
       document.removeEventListener("keydown", onKey, true);
     };
-  }, [onClose]);
+  }, [onClose, triggerRef]);
   return (
     <div
       ref={ref}
       role="menu"
-      style={shift ? { translate: `${shift}px 0` } : undefined}
+      style={{
+        top: placement.above ? undefined : `calc(100% + ${MENU_GAP}px)`,
+        bottom: placement.above ? `calc(100% + ${MENU_GAP}px)` : undefined,
+        translate: placement.shiftX ? `${placement.shiftX}px 0` : undefined,
+        maxHeight: placement.maxHeight,
+      }}
       className={cn(
-        "absolute top-full z-30 mt-1 w-52 animate-drop rounded-[12px] border border-line bg-surface p-1 shadow-float",
-        align === "right" ? "right-0" : "left-0"
+        "absolute z-30 w-52 animate-drop rounded-[12px] border border-line bg-surface p-1 shadow-float",
+        align === "right" ? "right-0" : "left-0",
+        placement.maxHeight !== undefined && "overflow-y-auto"
       )}
     >
       {items.map((item) => (
@@ -394,6 +434,7 @@ const MessageRow = memo(function MessageRow({
   const [swipe, setSwipe] = useState(0);
   const touch = useRef<{ x: number; y: number; timer?: number; moved: boolean; long: boolean } | null>(null);
   const pickerRef = useRef<HTMLDivElement>(null);
+  const menuTriggerRef = useRef<HTMLButtonElement>(null);
   // The picker opens toward the message's outer edge; on narrow screens shift it back inside the viewport.
   const pickerPanelRef = useRef<HTMLDivElement>(null);
   const [pickerShift, setPickerShift] = useState(0);
@@ -611,6 +652,7 @@ const MessageRow = memo(function MessageRow({
               </button>
               <div className="relative">
                 <button
+                  ref={menuTriggerRef}
                   type="button"
                   onClick={() => setMenuOpen((open) => !open)}
                   aria-label="More actions"
@@ -620,7 +662,7 @@ const MessageRow = memo(function MessageRow({
                 >
                   <MoreHorizontal aria-hidden="true" className="size-[15px]" />
                 </button>
-                {menuOpen ? <MoreMenu items={menuItems(message, actions)} onClose={closeMenu} align={self ? "right" : "left"} /> : null}
+                {menuOpen ? <MoreMenu items={menuItems(message, actions)} onClose={closeMenu} align={self ? "right" : "left"} triggerRef={menuTriggerRef} /> : null}
               </div>
             </div>
           ) : null}
