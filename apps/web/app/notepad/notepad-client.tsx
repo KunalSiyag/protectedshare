@@ -233,6 +233,8 @@ export default function NotepadClient() {
   const [editTitle, setEditTitle] = useState("");
   const [editBody, setEditBody] = useState("");
   const [status, setStatus] = useState<string | null>(null);
+  // The notes a failed cloud save left in this tab only; they stay "not saved" until a save replaces them.
+  const [unsavedNotes, setUnsavedNotes] = useState<WorkspaceNote[] | null>(null);
   const [shareUrl, setShareUrl] = useState<string | null>(null);
   const [sharePassword, setSharePassword] = useState<string | null>(null);
   const [copiedField, setCopiedField] = useState<"url" | "password" | null>(null);
@@ -359,13 +361,19 @@ export default function NotepadClient() {
           } catch (saveErr: unknown) {
             const message = saveErr instanceof Error ? saveErr.message : "Failed to save merged notes.";
             toast({ title: "Couldn't save", description: message, tone: "danger" });
-            if (keepOnFailure) setSession({ ...session, notes: mergedNotes, lastKnownUpdatedAt: err.updatedAt });
+            if (keepOnFailure) {
+              setSession({ ...session, notes: mergedNotes, lastKnownUpdatedAt: err.updatedAt });
+              setUnsavedNotes(mergedNotes);
+            }
             return false;
           }
         } else {
           const message = describeRequestFailure(err, "Failed to save notes.");
           toast({ title: "Couldn't save", description: message, tone: "danger" });
-          if (keepOnFailure) setSession({ ...session, notes: nextNotes });
+          if (keepOnFailure) {
+            setSession({ ...session, notes: nextNotes });
+            setUnsavedNotes(nextNotes);
+          }
           return false;
         }
       }
@@ -841,6 +849,7 @@ export default function NotepadClient() {
   const isGuest = session.username === "guest";
   const workspaceName = isGuest ? "Scratchpad" : `@${session.username}`;
   const dirty = !!selectedNote && ((editTitle.trim() || "Untitled note") !== selectedNote.title || editBody !== selectedNote.body);
+  const unsaved = unsavedNotes !== null && session.notes === unsavedNotes;
   const wordCount = editBody.trim() ? editBody.trim().split(/\s+/).length : 0;
   const bodyFont = editorFont === "mono" ? "font-mono text-[14.5px] leading-[1.75]" : "font-sans text-[16px] leading-[1.75]";
 
@@ -1157,7 +1166,7 @@ export default function NotepadClient() {
                         aria-label="Note title"
                         className="w-full min-w-0 bg-transparent text-[24px] font-semibold leading-8 tracking-[-0.025em] text-ink outline-none placeholder:text-ink-3/70 sm:text-[28px] sm:leading-9"
                       />
-                      <NoteMeta status={status} dirty={dirty} updatedAt={selectedNote.updatedAt} words={wordCount} />
+                      <NoteMeta status={status} dirty={dirty || unsaved} updatedAt={selectedNote.updatedAt} words={wordCount} />
                     </div>
                     <textarea
                       id="note-body"
@@ -1182,7 +1191,7 @@ export default function NotepadClient() {
                     {editorMode === "preview" ? (
                       <>
                         <h1 className="text-[28px] font-semibold leading-9 tracking-[-0.025em] text-ink">{editTitle.trim() || "Untitled note"}</h1>
-                        <NoteMeta status={status} dirty={dirty} updatedAt={selectedNote.updatedAt} words={wordCount} />
+                        <NoteMeta status={status} dirty={dirty || unsaved} updatedAt={selectedNote.updatedAt} words={wordCount} />
                         <div className="mb-6 mt-5 border-t border-line" />
                       </>
                     ) : (
