@@ -2,8 +2,15 @@
  * Self-healing schema. Mirrors schema.sql + migrations/0005_v2.sql, 0006_security.sql,
  * 0007_r2_limits_stats_reports.sql, 0008_push.sql, 0009_drop_budget.sql, 0010_email_budget.sql
  * and 0011_presence_index.sql
- * so a Worker pointed at an older D1 database upgrades it on first use. Runs once per isolate.
+ * so a Worker pointed at an older D1 database upgrades it on first use. Checked once per isolate:
+ * a database already at SCHEMA_VERSION costs one row read.
  */
+
+/**
+ * The number of the newest migration. Raise it with every change to the statements below, or
+ * existing databases never get the change (test/schema.test.ts checks).
+ */
+export const SCHEMA_VERSION = 12;
 
 const CREATE_STATEMENTS = [
   `CREATE TABLE IF NOT EXISTS notes (
@@ -258,29 +265,41 @@ function isIgnorableAlterError(error: unknown): boolean {
 
 let ensured = false;
 
+/** Every statement of a full pass, for the test that ties them to SCHEMA_VERSION. */
+export const SCHEMA_STATEMENTS = [...CREATE_STATEMENTS, ...COLUMN_ADDITIONS, ...POST_COLUMN_STATEMENTS, ...BUDGET_STATEMENTS];
+
+/** The version of the last full pass, 0 for a database that never recorded one. */
+async function storedVersion(db: D1Database): Promise<number> {
+  try {
+    const row = await db.prepare("SELECT version FROM schema_version WHERE id = 1").first<{ version: number }>();
+    return row?.version ?? 0;
+  } catch (error) {
+    if (/no such table/i.test(error instanceof Error ? error.message : String(error))) return 0;
+    throw error;
+  }
+}
+
+/** Throws unless every step succeeded, so a failed pass records nothing and is run again. */
 async function runEnsure(db: D1Database): Promise<void> {
+  if ((await storedVersion(db)) >= SCHEMA_VERSION) return;
   await db.batch(CREATE_STATEMENTS.map((sql) => db.prepare(sql)));
   for (const sql of COLUMN_ADDITIONS) {
     try {
       await db.prepare(sql).run();
     } catch (error) {
-      if (!isIgnorableAlterError(error)) {
-        console.error("Schema ensure failed:", sql, error);
-      }
+      if (!isIgnorableAlterError(error)) throw error;
     }
   }
   for (const sql of POST_COLUMN_STATEMENTS) {
-    try {
-      await db.prepare(sql).run();
-    } catch (error) {
-      console.error("Schema ensure failed:", sql, error);
-    }
+    await db.prepare(sql).run();
   }
-  try {
-    await db.batch(BUDGET_STATEMENTS.map((sql) => db.prepare(sql)));
-  } catch (error) {
-    console.error("Schema ensure failed: file-drop budget tables", error);
-  }
+  await db.batch(BUDGET_STATEMENTS.map((sql) => db.prepare(sql)));
+  await db.batch([
+    db.prepare("CREATE TABLE IF NOT EXISTS schema_version (id INTEGER PRIMARY KEY CHECK (id = 1), version INTEGER NOT NULL)"),
+    db.prepare(
+      "INSERT INTO schema_version (id, version) VALUES (1, ?1) ON CONFLICT(id) DO UPDATE SET version = MAX(version, ?1)"
+    ).bind(SCHEMA_VERSION),
+  ]);
 }
 
 /**
