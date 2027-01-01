@@ -54,11 +54,12 @@ R2_CLASS_B_DAILY_LIMIT = 300000
 # Email budget (src/lib/email-budget.ts). Resend's free plan allows 100 emails a UTC day and 3,000 a
 # month for the whole account, and the hosted account also sends for other apps. So the API sends at
 # most EMAIL_DAILY_LIMIT operator emails (abuse reports, contact messages, one summary) per UTC day,
-# counted in D1: at most 620 a month at 20. Contact messages stop once half of the day's budget is used,
+# counted in D1: at most 310 a month at 10 (kept under the code's default of 20, because another app on the
+# account sends up to 90 a day). Contact messages stop once half of the day's budget is used,
 # so the other half is always there for abuse reports, and at most INQUIRY_EMAIL_HOURLY_LIMIT of them
 # go out per UTC hour, site-wide. Past a cap the message is only stored in D1, and the next email that
-# goes out says how many are waiting. Without these lines the same defaults apply.
-EMAIL_DAILY_LIMIT = 20
+# goes out says how many are waiting. Without these lines the code's defaults (20 and 5) apply.
+EMAIL_DAILY_LIMIT = 10
 INQUIRY_EMAIL_HOURLY_LIMIT = 5
 
 # Rate limits (Workers Rate Limiting binding). Counted per Cloudflare location and eventually
